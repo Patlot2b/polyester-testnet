@@ -9,7 +9,7 @@ concurrency:
 jobs:
   trade:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,7 +18,7 @@ jobs:
           cache: pip
       - name: Install Polyester SDK
         run: pip install -r requirements.txt
-      - name: Submit capped Testnet entries with attached take-profit
+      - name: Submit Testnet entries and hold ETH for one hour before market exit
         env:
           POLYESTER_API_KEY_ID: ${{ secrets.POLYESTER_API_KEY_ID }}
           POLYESTER_API_PRIVATE_KEY: ${{ secrets.POLYESTER_API_PRIVATE_KEY }}
