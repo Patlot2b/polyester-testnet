@@ -1,4 +1,5 @@
 name: Polyester Testnet Daily Faucet Claim
+# Runs a status check every six hours; claims only when the UTC daily reward is available.
 
 on:
   push:
