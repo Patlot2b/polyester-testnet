@@ -4,14 +4,16 @@ One-shot Testnet spot entry runner for BTC, SOL, HYPE, BONK and ETH.
 
 ## Strategy
 
+- Maximum planned budget: approximately 25 USDT across five pairs (subject to rounding and pair minimums).
+
 - One BUY limit order per configured pair per manual workflow run.
-- Target order size: approximately 2 USDT per pair (rounded down to the pair's quantity step).
+- Target order size: approximately 5 USDT per pair (rounded down to the pair's quantity step).
 - Entry limit: current best ask; order cannot spend more than approximately 2 USDT.
-- Native attached take-profit: market exit when the last price reaches 5% above the entry limit.
+- Native attached take-profit: market exit when the last price reaches 2% above the entry limit.
 - Skips pairs not enabled, missing books, overly wide spreads, or orders below exchange minimums.
 - Testnet only. No withdrawals.
 
-A buy limit may fill at the limit or lower, so the take-profit trigger is at least 5% above the actual fill price. The market exit may execute below the trigger due to slippage; fees also affect realized P&L.
+A buy limit may fill at the limit or lower, so the take-profit trigger is at least 2% above the actual fill price. The market exit may execute below the trigger due to slippage; fees also affect realized P&L.
 
 ## Important: one-shot workflow
 
