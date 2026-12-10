@@ -1,26 +1,30 @@
-name: Polyester Testnet Bot
+name: Polyester Testnet Spot Trader
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "*/5 * * * *"
 permissions:
   contents: read
 concurrency:
-  group: polyester-testnet-bot
+  group: polyester-testnet-spot-trader
   cancel-in-progress: false
 jobs:
-  market-check:
+  trade:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
-      - name: Install SDK
+      - name: Install Polyester SDK
         run: pip install -r requirements.txt
-      - name: Monitor five testnet markets
+      - name: Submit capped Testnet entries with attached take-profit
         env:
+          POLYESTER_API_KEY_ID: ${{ secrets.POLYESTER_API_KEY_ID }}
+          POLYESTER_API_PRIVATE_KEY: ${{ secrets.POLYESTER_API_PRIVATE_KEY }}
+          POLYESTER_SUBACCOUNT_ID: ${{ secrets.POLYESTER_SUBACCOUNT_ID }}
           BOT_SYMBOLS: BTC-USDT,SOL-USDT,HYPE-USDT,BONK-USDT,ETH-USDT
+          QUOTE_PER_TRADE: "2"
+          TAKE_PROFIT_PCT: "5"
+          MAX_SPREAD_BPS: "100"
         run: python bot.py
