@@ -20,8 +20,7 @@ jobs:
           cache: pip
       - name: Install SDK
         run: pip install -r requirements.txt
-      - name: Run safe market check
+      - name: Monitor five testnet markets
         env:
-          BOT_SYMBOL: BTC-USDT
-          LIVE_TRADING: "false"
+          BOT_SYMBOLS: BTC-USDT,SOL-USDT,HYPE-USDT,BONK-USDT,ETH-USDT
         run: python bot.py
