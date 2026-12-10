@@ -1,4 +1,4 @@
-"""One-shot Polyester Testnet spot entries with native +5% take-profit exits.
+"""One-shot Polyester Testnet spot entries with native +2% take-profit exits.
 
 Each run submits at most one BUY per configured pair. The attached take-profit
 is managed by Polyester after the entry fills. Run manually; do not schedule
@@ -14,7 +14,7 @@ from polyester import AsyncPolyester, POLYESTER_TESTNET_ENVIRONMENT
 SYMBOLS = [s.strip().upper() for s in os.getenv(
     "BOT_SYMBOLS", "BTC-USDT,SOL-USDT,HYPE-USDT,BONK-USDT,ETH-USDT"
 ).split(",") if s.strip()]
-QUOTE_PER_TRADE = Decimal(os.getenv("QUOTE_PER_TRADE", "2"))
+QUOTE_PER_TRADE = Decimal(os.getenv("QUOTE_PER_TRADE", "5"))
 TAKE_PROFIT_PCT = Decimal(os.getenv("TAKE_PROFIT_PCT", "5"))
 MAX_SPREAD_BPS = Decimal(os.getenv("MAX_SPREAD_BPS", "100"))
 PREFIX = "p5tp"
@@ -89,17 +89,17 @@ async def main():
                 print(f"SKIP {symbol}: spread {spread_bps:.2f} bps exceeds limit")
                 continue
 
-            # Marketable limit BUY capped at approximately 2 USDT.
+            # Marketable limit BUY capped at approximately 5 USDT.
             qty = floor_step(QUOTE_PER_TRADE / ask, step)
             notional = qty * ask
             if qty < min_qty or notional < min_notional:
                 print(
-                    f"SKIP {symbol}: $2 order below pair minimum "
+                    f"SKIP {symbol}: $5 order below pair minimum "
                     f"(qty={qty}, notional={notional}, min={min_notional})"
                 )
                 continue
 
-            # Limit entry at best ask; TP is 5% above that limit price.
+            # Limit entry at best ask; TP is 2% above that limit price.
             # Since a buy limit can fill at ask or lower, the trigger is at
             # least 5% above the actual entry price if the order fills.
             target = ceil_tick(ask * (Decimal("1") + TAKE_PROFIT_PCT / 100), tick)
