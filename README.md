@@ -7,9 +7,9 @@ One-shot Testnet spot entry runner for BTC, SOL, HYPE, BONK, BNB and ETH.
 - Target budgets: approximately 6 USDT each for BTC, SOL, HYPE and BONK; at least 15 USDT for BNB and at least 21 USDT for ETH. Quantity-step rounding can make BNB/ETH slightly higher.
 
 - One BUY limit order per configured pair per manual workflow run.
-- BTC, SOL, HYPE and BONK target approximately 6 USDT each. BNB targets at least 15 USDT and ETH at least 21 USDT, rounded up to the pair quantity step.
+- BTC, SOL, HYPE and BONK target approximately 6 USDT each. BNB targets at least 15 USDT. ETH uses a $21 market-buy quote budget, then the bot waits one hour after confirming a fill and submits a market sell for the exact filled quantity.
 - Entry limit: current best ask. BNB/ETH budgets may be slightly above their targets due to quantity-step rounding.
-- Native attached take-profit: market exit when the last price reaches 2% above the entry limit.
+- Native attached take-profit: market exit when the last price reaches 2% above the entry limit for non-ETH pairs. ETH instead exits by market sell one hour after its confirmed market buy.
 - Skips pairs not enabled, missing books, overly wide spreads, or orders below exchange minimums.
 - Testnet only. No withdrawals.
 
