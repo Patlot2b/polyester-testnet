@@ -1,0 +1,27 @@
+name: Polyester Testnet Bot
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
+permissions:
+  contents: read
+concurrency:
+  group: polyester-testnet-bot
+  cancel-in-progress: false
+jobs:
+  market-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install SDK
+        run: pip install -r requirements.txt
+      - name: Run safe market check
+        env:
+          BOT_SYMBOL: BTC-USDT
+          LIVE_TRADING: "false"
+        run: python bot.py
