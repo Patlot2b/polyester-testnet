@@ -1,8 +1,8 @@
-"""One-shot Polyester Testnet spot entries with native +2% take-profit exits.
+"""One-shot Polyester Testnet trader.
 
-Each run submits at most one BUY per configured pair. The attached take-profit
-is managed by Polyester after the entry fills. Run manually; do not schedule
-this one-shot workflow, or it may open repeated positions.
+BTC/SOL/HYPE/BONK/BNB use limit entries with attached take-profit. ETH uses a
+$21 market-buy budget and a market sell one hour after a confirmed fill. Run
+manually; each run can open new positions.
 """
 import asyncio
 import os
@@ -184,9 +184,9 @@ async def main():
                 )
                 continue
 
-            # Limit entry at best ask; TP is 2% above that limit price.
-            # Since a buy limit can fill at ask or lower, the trigger is at
-            # least 5% above the actual entry price if the order fills.
+            # Limit entry at best ask; TP is TAKE_PROFIT_PCT above that limit.
+            # Since a buy limit can fill at ask or lower, the trigger is at least
+            # TAKE_PROFIT_PCT above the actual entry price if the order fills.
             target = ceil_tick(ask * (Decimal("1") + TAKE_PROFIT_PCT / 100), tick)
             client_order_id = f"{PREFIX}-{symbol.lower()}-{uuid.uuid4().hex[:12]}"
 
