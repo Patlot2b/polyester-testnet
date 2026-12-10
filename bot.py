@@ -1,45 +1,118 @@
-"""Read-only market monitor for Polyester Testnet; never submits orders."""
+"""One-shot Polyester Testnet spot entries with native +5% take-profit exits.
+
+Each run submits at most one BUY per configured pair. The attached take-profit
+is managed by Polyester after the entry fills. Run manually; do not schedule
+this one-shot workflow, or it may open repeated positions.
+"""
 import asyncio
 import os
-from decimal import Decimal
+import uuid
+from decimal import Decimal, ROUND_FLOOR, ROUND_CEILING
 
 from polyester import AsyncPolyester, POLYESTER_TESTNET_ENVIRONMENT
 
 SYMBOLS = [s.strip().upper() for s in os.getenv(
     "BOT_SYMBOLS", "BTC-USDT,SOL-USDT,HYPE-USDT,BONK-USDT,ETH-USDT"
 ).split(",") if s.strip()]
+QUOTE_PER_TRADE = Decimal(os.getenv("QUOTE_PER_TRADE", "2"))
+TAKE_PROFIT_PCT = Decimal(os.getenv("TAKE_PROFIT_PCT", "5"))
+MAX_SPREAD_BPS = Decimal(os.getenv("MAX_SPREAD_BPS", "100"))
+PREFIX = "p5tp"
+
+def floor_step(value: Decimal, step: Decimal) -> Decimal:
+    return (value / step).to_integral_value(rounding=ROUND_FLOOR) * step
+
+def ceil_tick(value: Decimal, tick: Decimal) -> Decimal:
+    return (value / tick).to_integral_value(rounding=ROUND_CEILING) * tick
+
+def dec(value) -> Decimal:
+    return Decimal(str(value))
 
 async def main():
-    async with AsyncPolyester(environment=POLYESTER_TESTNET_ENVIRONMENT) as client:
+    key_id = os.environ["POLYESTER_API_KEY_ID"]
+    private_key = os.environ["POLYESTER_API_PRIVATE_KEY"]
+    subaccount = os.getenv("POLYESTER_SUBACCOUNT_ID")
+    client_args = {
+        "environment": POLYESTER_TESTNET_ENVIRONMENT,
+        "api_key_id": key_id,
+        "api_private_key": private_key,
+    }
+    if subaccount:
+        client_args["default_sub_account_id"] = subaccount
+
+    async with AsyncPolyester(**client_args) as client:
         await client.wait_for_catalogs()
         config = await client.market_data.get_spot_config()
-        available_pairs = {p["symbol"]: p for p in config.raw["pairs"]}
+        pairs = {p["symbol"]: p for p in config.raw["pairs"]}
 
         for symbol in SYMBOLS:
-            pair = available_pairs.get(symbol)
+            pair = pairs.get(symbol)
             if pair is None:
-                print(f"PAIR={symbol} NOT_LISTED_ON_TESTNET")
+                print(f"SKIP {symbol}: pair not listed")
+                continue
+            if pair.get("status") != "PAIR_STATUS_ENABLED":
+                print(f"SKIP {symbol}: market status is {pair.get('status')}")
                 continue
 
-            print(
-                f"PAIR={symbol} STATUS={pair.get('status')} "
-                f"TICK={pair.get('tickSize')} STEP={pair.get('stepSize')}"
-            )
+            tick = dec(pair["tickSize"])
+            step = dec(pair["stepSize"])
+            min_qty = dec(pair.get("minQtyBase") or "0")
+            min_notional = dec(pair.get("minNotionalQuote") or "0")
             book = await client.orderbook.get(symbol=symbol, depth=5)
             if not book.available or not book.bids or not book.asks:
-                print(f"PAIR={symbol} ORDER_BOOK_UNAVAILABLE")
+                print(f"SKIP {symbol}: order book unavailable")
                 continue
 
             bid = book.bids[0].price.as_decimal()
             ask = book.asks[0].price.as_decimal()
-            mid = (bid + ask) / Decimal("2")
-            spread_bps = ((ask - bid) / mid) * Decimal("10000") if mid else Decimal("0")
-            print(
-                f"PAIR={symbol} BEST_BID={bid} BEST_ASK={ask} "
-                f"MID={mid} SPREAD_BPS={spread_bps:.2f}"
-            )
+            if ask <= bid or ask <= 0:
+                print(f"SKIP {symbol}: invalid order book")
+                continue
+            spread_bps = ((ask - bid) / ((ask + bid) / 2)) * Decimal("10000")
+            if spread_bps > MAX_SPREAD_BPS:
+                print(f"SKIP {symbol}: spread {spread_bps:.2f} bps exceeds limit")
+                continue
 
-        print("SAFE_MODE: market data only; no orders submitted.")
+            # Marketable limit BUY capped at approximately 2 USDT.
+            qty = floor_step(QUOTE_PER_TRADE / ask, step)
+            notional = qty * ask
+            if qty < min_qty or notional < min_notional:
+                print(
+                    f"SKIP {symbol}: $2 order below pair minimum "
+                    f"(qty={qty}, notional={notional}, min={min_notional})"
+                )
+                continue
+
+            # Limit entry at best ask; TP is 5% above that limit price.
+            # Since a buy limit can fill at ask or lower, the trigger is at
+            # least 5% above the actual entry price if the order fills.
+            target = ceil_tick(ask * (Decimal("1") + TAKE_PROFIT_PCT / 100), tick)
+            client_order_id = f"{PREFIX}-{symbol.lower()}-{uuid.uuid4().hex[:12]}"
+
+            try:
+                created = await client.orders.create(
+                    symbol=symbol,
+                    side="buy",
+                    order_type="limit",
+                    tif="gtc",
+                    qty=format(qty, "f"),
+                    price=format(ask, "f"),
+                    post_only=False,
+                    client_order_id=client_order_id,
+                    attached_risk={
+                        "take_profit": {
+                            "trigger_price": format(target, "f"),
+                            "child": {"market_ioc": {}},
+                        }
+                    },
+                )
+                print(
+                    f"BUY_SUBMITTED {symbol} qty={qty} limit={ask} "
+                    f"take_profit={target} (+{TAKE_PROFIT_PCT}%) "
+                    f"order_id={created.order_id}"
+                )
+            except Exception as exc:
+                print(f"ORDER_FAILED {symbol}: {type(exc).__name__}: {exc}")
 
 if __name__ == "__main__":
     asyncio.run(main())
