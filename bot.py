@@ -14,7 +14,7 @@ from polyester import AsyncPolyester, POLYESTER_TESTNET_ENVIRONMENT
 SYMBOLS = [s.strip().upper() for s in os.getenv(
     "BOT_SYMBOLS", "BTC-USDT,SOL-USDT,HYPE-USDT,BONK-USDT,ETH-USDT"
 ).split(",") if s.strip()]
-QUOTE_PER_TRADE = Decimal(os.getenv("QUOTE_PER_TRADE", "5"))
+QUOTE_PER_TRADE = Decimal(os.getenv("QUOTE_PER_TRADE", "6"))
 TAKE_PROFIT_PCT = Decimal(os.getenv("TAKE_PROFIT_PCT", "5"))
 MAX_SPREAD_BPS = Decimal(os.getenv("MAX_SPREAD_BPS", "100"))
 PREFIX = "p5tp"
@@ -89,12 +89,12 @@ async def main():
                 print(f"SKIP {symbol}: spread {spread_bps:.2f} bps exceeds limit")
                 continue
 
-            # Marketable limit BUY capped at approximately 5 USDT.
+            # Marketable limit BUY capped at approximately 6 USDT.
             qty = floor_step(QUOTE_PER_TRADE / ask, step)
             notional = qty * ask
             if qty < min_qty or notional < min_notional:
                 print(
-                    f"SKIP {symbol}: $5 order below pair minimum "
+                    f"SKIP {symbol}: $5 order $6 order below pair minimum "
                     f"(qty={qty}, notional={notional}, min={min_notional})"
                 )
                 continue
