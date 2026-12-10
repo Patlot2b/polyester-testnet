@@ -1,0 +1,32 @@
+name: Polyester Testnet Daily Faucet Claim
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: polyester-testnet-daily-faucet-claim
+  cancel-in-progress: false
+
+jobs:
+  claim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-claim.txt
+      - name: Install Polyester SDK
+        run: pip install -r requirements-claim.txt
+      - name: Check and claim daily reward if available
+        env:
+          POLYESTER_API_KEY_ID: ${{ secrets.POLYESTER_API_KEY_ID }}
+          POLYESTER_API_PRIVATE_KEY: ${{ secrets.POLYESTER_API_PRIVATE_KEY }}
+        run: python claim_faucet.py
