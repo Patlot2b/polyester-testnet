@@ -24,7 +24,7 @@ jobs:
           POLYESTER_API_PRIVATE_KEY: ${{ secrets.POLYESTER_API_PRIVATE_KEY }}
           POLYESTER_SUBACCOUNT_ID: ${{ secrets.POLYESTER_SUBACCOUNT_ID }}
           BOT_SYMBOLS: BTC-USDT,SOL-USDT,HYPE-USDT,BONK-USDT,ETH-USDT
-          QUOTE_PER_TRADE: "2"
-          TAKE_PROFIT_PCT: "5"
+          QUOTE_PER_TRADE: "5"
+          TAKE_PROFIT_PCT: "2"
           MAX_SPREAD_BPS: "100"
         run: python bot.py
