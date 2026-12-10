@@ -12,7 +12,7 @@ from decimal import Decimal, ROUND_FLOOR, ROUND_CEILING
 from polyester import AsyncPolyester, POLYESTER_TESTNET_ENVIRONMENT
 
 SYMBOLS = [s.strip().upper() for s in os.getenv(
-    "BOT_SYMBOLS", "BTC-USDT,SOL-USDT,HYPE-USDT,BONK-USDT,ETH-USDT"
+    "BOT_SYMBOLS", "BTC-USDT,SOL-USDT,HYPE-USDT,BONK-USDT,BNB-USDT,ETH-USDT"
 ).split(",") if s.strip()]
 QUOTE_PER_TRADE = Decimal(os.getenv("QUOTE_PER_TRADE", "6"))
 PAIR_MIN_BUDGETS = {
