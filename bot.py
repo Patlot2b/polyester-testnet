@@ -41,7 +41,23 @@ async def main():
         client_args["default_sub_account_id"] = subaccount
 
     async with AsyncPolyester(**client_args) as client:
-        await client.wait_for_catalogs()
+        # Polyester Testnet can briefly return UNAVAILABLE while services start.
+        # Retry catalog hydration with bounded backoff before any order logic runs.
+        for attempt in range(1, 7):
+            try:
+                await client.wait_for_catalogs()
+                break
+            except Exception as exc:
+                if attempt == 6:
+                    raise
+                delay = min(10 * attempt, 60)
+                print(
+                    f"CATALOG_NOT_READY attempt={attempt}/6 "
+                    f"error={type(exc).__name__}: {exc}; retrying in {delay}s",
+                    flush=True,
+                )
+                await asyncio.sleep(delay)
+
         config = await client.market_data.get_spot_config()
         pairs = {p["symbol"]: p for p in config.raw["pairs"]}
 
