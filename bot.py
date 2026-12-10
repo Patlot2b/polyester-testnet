@@ -15,6 +15,10 @@ SYMBOLS = [s.strip().upper() for s in os.getenv(
     "BOT_SYMBOLS", "BTC-USDT,SOL-USDT,HYPE-USDT,BONK-USDT,ETH-USDT"
 ).split(",") if s.strip()]
 QUOTE_PER_TRADE = Decimal(os.getenv("QUOTE_PER_TRADE", "6"))
+PAIR_MIN_BUDGETS = {
+    "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "15")),
+    "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "21")),
+}
 TAKE_PROFIT_PCT = Decimal(os.getenv("TAKE_PROFIT_PCT", "5"))
 MAX_SPREAD_BPS = Decimal(os.getenv("MAX_SPREAD_BPS", "100"))
 PREFIX = "p5tp"
@@ -24,6 +28,9 @@ def floor_step(value: Decimal, step: Decimal) -> Decimal:
 
 def ceil_tick(value: Decimal, tick: Decimal) -> Decimal:
     return (value / tick).to_integral_value(rounding=ROUND_CEILING) * tick
+
+def ceil_step(value: Decimal, step: Decimal) -> Decimal:
+    return (value / step).to_integral_value(rounding=ROUND_CEILING) * step
 
 def dec(value) -> Decimal:
     return Decimal(str(value))
@@ -89,13 +96,23 @@ async def main():
                 print(f"SKIP {symbol}: spread {spread_bps:.2f} bps exceeds limit")
                 continue
 
-            # Marketable limit BUY capped at approximately 6 USDT.
-            qty = floor_step(QUOTE_PER_TRADE / ask, step)
+            # BNB and ETH use their own minimum budgets. Round their quantity
+            # upward so step-size rounding does not put the order below $15/$21.
+            # Other pairs retain the existing capped-budget behavior.
+            quote_budget = PAIR_MIN_BUDGETS.get(symbol, QUOTE_PER_TRADE)
+            if symbol in PAIR_MIN_BUDGETS:
+                qty = ceil_step(quote_budget / ask, step)
+            else:
+                qty = floor_step(quote_budget / ask, step)
             notional = qty * ask
-            if qty < min_qty or notional < min_notional:
+            required_notional = max(
+                min_notional,
+                quote_budget if symbol in PAIR_MIN_BUDGETS else min_notional,
+            )
+            if qty < min_qty or notional < required_notional:
                 print(
-                    f"SKIP {symbol}: $5 order $6 order below pair minimum "
-                    f"(qty={qty}, notional={notional}, min={min_notional})"
+                    f"SKIP {symbol}: order below pair minimum "
+                    f"(qty={qty}, notional={notional}, required={required_notional})"
                 )
                 continue
 
