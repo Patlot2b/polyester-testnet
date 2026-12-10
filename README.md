@@ -1,14 +1,14 @@
 # Polyester Testnet Spot Trader
 
-One-shot Testnet spot entry runner for BTC, SOL, HYPE, BONK and ETH.
+One-shot Testnet spot entry runner for BTC, SOL, HYPE, BONK, BNB and ETH.
 
 ## Strategy
 
-- Maximum planned budget: approximately 30 USDT across five pairs (subject to rounding and pair minimums).
+- Target budgets: approximately 6 USDT each for BTC, SOL, HYPE and BONK; at least 15 USDT for BNB and at least 21 USDT for ETH. Quantity-step rounding can make BNB/ETH slightly higher.
 
 - One BUY limit order per configured pair per manual workflow run.
-- Target order size: approximately 6 USDT per pair (rounded down to the pair's quantity step).
-- Entry limit: current best ask; order cannot spend more than approximately 2 USDT.
+- BTC, SOL, HYPE and BONK target approximately 6 USDT each. BNB targets at least 15 USDT and ETH at least 21 USDT, rounded up to the pair quantity step.
+- Entry limit: current best ask. BNB/ETH budgets may be slightly above their targets due to quantity-step rounding.
 - Native attached take-profit: market exit when the last price reaches 2% above the entry limit.
 - Skips pairs not enabled, missing books, overly wide spreads, or orders below exchange minimums.
 - Testnet only. No withdrawals.
@@ -26,7 +26,7 @@ In Settings → Secrets and variables → Actions, add:
 - `POLYESTER_API_PRIVATE_KEY` — 64-character hex private key
 - `POLYESTER_SUBACCOUNT_ID` — optional; set only if the API key is bound to a dedicated Subaccount
 
-The API key must have Spot Trading order-placement permission for all five pairs and Balances permission. Fund its Unified Trading Account with test USDT. Never commit the private key or paste it into chat.
+The API key must have Spot Trading order-placement permission for all six pairs and Balances permission. Fund its Unified Trading Account with test USDT. Never commit the private key or paste it into chat.
 
 ## Docs
 
