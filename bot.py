@@ -102,7 +102,7 @@ async def main():
                     attached_risk={
                         "take_profit": {
                             "trigger_price": format(target, "f"),
-                            "child": {"market_ioc": {}},
+                            "order_type": "market",
                         }
                     },
                 )
