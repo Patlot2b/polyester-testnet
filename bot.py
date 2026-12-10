@@ -130,6 +130,12 @@ async def main():
                     if not eth_order:
                         print("ETH_BUY_UNCONFIRMED: no order details; refusing timed sell")
                         continue
+                    if eth_order.status not in ("filled", "canceled", "rejected"):
+                        print(
+                            f"ETH_BUY_NOT_TERMINAL status={eth_order.status}; "
+                            "refusing timed sell because the buy may still be active"
+                        )
+                        continue
 
                     filled_qty = eth_order.cum_qty.as_decimal()
                     if filled_qty <= 0:
