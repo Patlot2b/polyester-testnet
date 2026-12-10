@@ -10,6 +10,7 @@ import uuid
 from decimal import Decimal, ROUND_FLOOR, ROUND_CEILING
 
 from polyester import AsyncPolyester, POLYESTER_TESTNET_ENVIRONMENT
+from polyester.models import OrderId
 
 SYMBOLS = [s.strip().upper() for s in os.getenv(
     "BOT_SYMBOLS", "BTC-USDT,SOL-USDT,HYPE-USDT,BONK-USDT,BNB-USDT,ETH-USDT"
@@ -94,6 +95,73 @@ async def main():
             spread_bps = ((ask - bid) / ((ask + bid) / 2)) * Decimal("10000")
             if spread_bps > MAX_SPREAD_BPS:
                 print(f"SKIP {symbol}: spread {spread_bps:.2f} bps exceeds limit")
+                continue
+
+            # ETH strategy: market-buy using the $21 quote budget, wait until
+            # the IOC order is terminal, hold the actual filled quantity for
+            # one hour, then market-sell that exact filled quantity.
+            if symbol == "ETH-USDT":
+                try:
+                    buy = await client.orders.create(
+                        symbol=symbol,
+                        side="buy",
+                        order_type="market",
+                        tif="ioc",
+                        max_quote_debit=format(PAIR_MIN_BUDGETS[symbol], "f"),
+                        max_slippage_bps=100,
+                        client_order_id=f"eth-mbuy-{uuid.uuid4().hex[:12]}",
+                    )
+                    print(
+                        f"ETH_MARKET_BUY_ACCEPTED order_id={buy.order_id} "
+                        f"budget={PAIR_MIN_BUDGETS[symbol]} max_slippage_bps=100",
+                        flush=True,
+                    )
+
+                    # An admission acknowledgement is not proof of a fill.
+                    # Reconcile the order until its IOC lifecycle is terminal.
+                    eth_order = None
+                    for poll in range(30):
+                        details = await client.orders.get(key=OrderId(buy.order_id))
+                        eth_order = details.order
+                        if eth_order and eth_order.status in ("filled", "canceled", "rejected"):
+                            break
+                        await asyncio.sleep(2)
+
+                    if not eth_order:
+                        print("ETH_BUY_UNCONFIRMED: no order details; refusing timed sell")
+                        continue
+
+                    filled_qty = eth_order.cum_qty.as_decimal()
+                    if filled_qty <= 0:
+                        print(
+                            f"ETH_BUY_NO_FILL status={eth_order.status}; "
+                            "no sell will be submitted"
+                        )
+                        continue
+
+                    print(
+                        f"ETH_BUY_CONFIRMED status={eth_order.status} "
+                        f"filled_qty={filled_qty}; holding for 3600 seconds",
+                        flush=True,
+                    )
+                    await asyncio.sleep(3600)
+
+                    sell = await client.orders.create(
+                        symbol=symbol,
+                        side="sell",
+                        order_type="market",
+                        tif="ioc",
+                        qty=format(filled_qty, "f"),
+                        max_slippage_bps=100,
+                        client_order_id=f"eth-msell-{uuid.uuid4().hex[:12]}",
+                    )
+                    print(
+                        f"ETH_MARKET_SELL_ACCEPTED order_id={sell.order_id} "
+                        f"qty={filled_qty} max_slippage_bps=100",
+                        flush=True,
+                    )
+                except Exception as exc:
+                    print(f"ETH_ONE_HOUR_TRADE_FAILED: {type(exc).__name__}: {exc}")
                 continue
 
             # BNB and ETH use their own minimum budgets. Round their quantity
