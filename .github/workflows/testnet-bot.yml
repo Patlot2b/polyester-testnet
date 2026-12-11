@@ -1,11 +1,10 @@
 name: Polyester Testnet Spot Trader
 on:
+  schedule:
+    - cron: "*/30 * * * *"
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: polyester-testnet-spot-trader
-  cancel-in-progress: false
 jobs:
   trade:
     runs-on: ubuntu-latest
