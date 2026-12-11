@@ -242,20 +242,30 @@ async def trade_one(client, symbol, pairs, config_assets):
             )
 
             sell_order = None
-            for _ in range(60):
-                sell_details = await retry_read(
-                    f"sell order {symbol} {sell.order_id}",
-                    lambda: client.orders.get(key=OrderId(sell.order_id)),
-                )
-                sell_order = sell_details.order
-                if sell_order and sell_order.status in ("filled", "canceled", "rejected"):
-                    break
-                await asyncio.sleep(2)
-
-            if not sell_order or sell_order.status not in ("filled", "canceled", "rejected"):
+            sell_read_failed = False
+            try:
+                for _ in range(60):
+                    sell_details = await retry_read(
+                        f"sell order {symbol} {sell.order_id}",
+                        lambda: client.orders.get(key=OrderId(sell.order_id)),
+                    )
+                    sell_order = sell_details.order
+                    if sell_order and sell_order.status in ("filled", "canceled", "rejected"):
+                        break
+                    await asyncio.sleep(2)
+            except Exception as read_exc:
+                sell_read_failed = True
                 print(
-                    f"SELL_NOT_CONFIRMED {symbol}: will not submit duplicate sell "
-                    f"for order_id={sell.order_id}",
+                    f"SELL_STATUS_UNKNOWN {symbol} order_id={sell.order_id} "
+                    f"error={type(read_exc).__name__}: {read_exc}; "
+                    "no duplicate sell will be submitted",
+                    flush=True,
+                )
+
+            if sell_read_failed or not sell_order or sell_order.status not in ("filled", "canceled", "rejected"):
+                print(
+                    f"SELL_NOT_CONFIRMED {symbol}: no duplicate sell; "
+                    f"reconcile order_id={sell.order_id} before retrying",
                     flush=True,
                 )
                 break
