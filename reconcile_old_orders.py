@@ -31,8 +31,6 @@ async def main():
 
     async with AsyncPolyester(**args) as client:
         await client.wait_for_catalogs()
-        config = await client.market_data.get_spot_config()
-        assets = {a["ledgerId"]: a["symbol"] for a in config.raw.get("assets", [])}
         print("=== READ-ONLY ORDER RECONCILIATION ===", flush=True)
         for symbol, order_id in OLD_ORDERS.items():
             try:
@@ -59,7 +57,7 @@ async def main():
             amount = Decimal(int(balance.available or "0")) / (Decimal(10) ** 18)
             if amount != Decimal("0"):
                 print(
-                    f"BALANCE {assets.get(int(balance.asset_id), balance.asset_id)} "
+                    f"BALANCE asset_id={int(balance.asset_id)} "
                     f"available={amount}",
                     flush=True,
                 )
