@@ -1,0 +1,29 @@
+name: Polyester Read-only Order Reconciliation
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: polyester-testnet-reconciliation
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install Polyester SDK
+        run: pip install -r requirements.txt
+      - name: Read old order statuses and available balances (no trading)
+        env:
+          POLYESTER_API_KEY_ID: ${{ secrets.POLYESTER_API_KEY_ID }}
+          POLYESTER_API_PRIVATE_KEY: ${{ secrets.POLYESTER_API_PRIVATE_KEY }}
+          POLYESTER_SUBACCOUNT_ID: ${{ secrets.POLYESTER_SUBACCOUNT_ID }}
+        run: python reconcile_old_orders.py
