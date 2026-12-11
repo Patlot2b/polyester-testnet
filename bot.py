@@ -109,20 +109,71 @@ async def trade_one(client, symbol, pairs):
         )
         await asyncio.sleep(HOLD_SECONDS)
 
-        sell = await client.orders.create(
-            symbol=symbol,
-            side="sell",
-            order_type="market",
-            tif="ioc",
-            qty=format(filled_qty, "f"),
-            max_slippage_bps=MAX_SLIPPAGE_BPS,
-            client_order_id=f"msell-{symbol.lower()}-{uuid.uuid4().hex[:12]}",
-        )
-        print(
-            f"MARKET_SELL_ACCEPTED {symbol} order_id={sell.order_id} "
-            f"qty={filled_qty}",
-            flush=True,
-        )
+        # Exit the entire quantity bought by this cycle. Market orders are IOC,
+        # so reconcile each sell and retry any remaining step-sized quantity.
+        remaining_qty = filled_qty
+        for sell_attempt in range(1, 6):
+            sell_qty = client.catalogs.floor_quantity_for_symbol(symbol, remaining_qty)
+            sell_qty_decimal = sell_qty.as_decimal()
+            if sell_qty_decimal <= 0:
+                print(
+                    f"SELL_DUST_REMAINS {symbol} remaining={remaining_qty}; "
+                    "below one tradable quantity step",
+                    flush=True,
+                )
+                break
+
+            sell = await client.orders.create(
+                symbol=symbol,
+                side="sell",
+                order_type="market",
+                tif="ioc",
+                qty=sell_qty,
+                max_slippage_bps=MAX_SLIPPAGE_BPS,
+                client_order_id=(
+                    f"msell-{symbol.lower()}-{uuid.uuid4().hex[:12]}"
+                ),
+            )
+            print(
+                f"MARKET_SELL_ACCEPTED {symbol} attempt={sell_attempt} "
+                f"order_id={sell.order_id} qty={sell_qty_decimal}",
+                flush=True,
+            )
+
+            sell_order = None
+            for _ in range(30):
+                sell_details = await client.orders.get(key=OrderId(sell.order_id))
+                sell_order = sell_details.order
+                if sell_order and sell_order.status in ("filled", "canceled", "rejected"):
+                    break
+                await asyncio.sleep(2)
+
+            if not sell_order or sell_order.status not in ("filled", "canceled", "rejected"):
+                print(
+                    f"SELL_NOT_CONFIRMED {symbol}: cannot safely retry; "
+                    f"order_id={sell.order_id}",
+                    flush=True,
+                )
+                break
+
+            sold_qty = sell_order.cum_qty.as_decimal()
+            remaining_qty = max(Decimal("0"), remaining_qty - sold_qty)
+            print(
+                f"SELL_RECONCILED {symbol} status={sell_order.status} "
+                f"sold={sold_qty} remaining={remaining_qty}",
+                flush=True,
+            )
+            if remaining_qty <= 0:
+                print(f"POSITION_CLOSED {symbol}: all purchased quantity sold", flush=True)
+                break
+            if sell_attempt == 5:
+                print(
+                    f"SELL_REMAINDER_UNSOLD {symbol} remaining={remaining_qty}; "
+                    "manual review may be needed",
+                    flush=True,
+                )
+            else:
+                await asyncio.sleep(3)
     except Exception as exc:
         print(f"TRADE_FAILED {symbol}: {type(exc).__name__}: {exc}", flush=True)
 
