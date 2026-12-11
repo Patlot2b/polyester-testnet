@@ -29,7 +29,7 @@ def dec(value) -> Decimal:
     return Decimal(str(value))
 
 
-async def trade_one(client, symbol, pairs):
+async def trade_one(client, symbol, pairs, config_assets):
     pair = pairs.get(symbol)
     if pair is None:
         print(f"SKIP {symbol}: pair not listed", flush=True)
@@ -109,16 +109,52 @@ async def trade_one(client, symbol, pairs):
         )
         await asyncio.sleep(HOLD_SECONDS)
 
-        # Exit the entire quantity bought by this cycle. Market orders are IOC,
-        # so reconcile each sell and retry any remaining step-sized quantity.
-        remaining_qty = filled_qty
-        for sell_attempt in range(1, 6):
-            sell_qty = client.catalogs.floor_quantity_for_symbol(symbol, remaining_qty)
-            sell_qty_decimal = sell_qty.as_decimal()
-            if sell_qty_decimal <= 0:
+        # After the hold, sell the FULL available trading balance of this
+        # pair's base asset, including leftover inventory from earlier trades.
+        base_asset = pair["baseAsset"]
+        asset_rows = config_assets
+        asset_meta = next((a for a in asset_rows if a.get("asset") == base_asset), None)
+        if not asset_meta:
+            print(f"SELL_SKIPPED {symbol}: base asset metadata missing for {base_asset}", flush=True)
+            return
+        base_asset_id = int(asset_meta["ledgerId"])
+
+        for sell_attempt in range(1, 8):
+            snapshot = await client.balances.list()
+            balance = next(
+                (b for b in snapshot.balances if int(b.asset_id) == base_asset_id),
+                None,
+            )
+            if balance is None:
+                print(f"POSITION_CLOSED {symbol}: no trading balance row", flush=True)
+                break
+
+            # Ledger balances use a fixed 18-decimal scale. Order quantities
+            # must instead follow the pair's base stepSize.
+            available_raw = int(balance.available or "0")
+            available_qty = Decimal(available_raw) / (Decimal(10) ** 18)
+            step = dec(pair["stepSize"])
+            min_qty = dec(pair.get("minQtyBase") or "0")
+            min_notional = dec(pair.get("minNotionalQuote") or "0")
+            book_now = await client.orderbook.get(symbol=symbol, depth=5)
+            if not book_now.available or not book_now.bids:
+                print(f"SELL_RETRY_LATER {symbol}: bid unavailable", flush=True)
+                break
+            bid_now = book_now.bids[0].price.as_decimal()
+            tradable_qty = (available_qty / step).to_integral_value(
+                rounding="ROUND_FLOOR"
+            ) * step
+            if tradable_qty <= 0 or tradable_qty < min_qty:
                 print(
-                    f"SELL_DUST_REMAINS {symbol} remaining={remaining_qty}; "
-                    "below one tradable quantity step",
+                    f"SELL_DUST_REMAINS {symbol} available={available_qty}; "
+                    "below minimum tradable quantity",
+                    flush=True,
+                )
+                break
+            if tradable_qty * bid_now < min_notional:
+                print(
+                    f"SELL_DUST_REMAINS {symbol} available={available_qty}; "
+                    f"value below minimum notional {min_notional}",
                     flush=True,
                 )
                 break
@@ -128,15 +164,14 @@ async def trade_one(client, symbol, pairs):
                 side="sell",
                 order_type="market",
                 tif="ioc",
-                qty=sell_qty,
+                qty=format(tradable_qty, "f"),
                 max_slippage_bps=MAX_SLIPPAGE_BPS,
-                client_order_id=(
-                    f"msell-{symbol.lower()}-{uuid.uuid4().hex[:12]}"
-                ),
+                client_order_id=f"msell-{symbol.lower()}-{uuid.uuid4().hex[:12]}",
             )
             print(
-                f"MARKET_SELL_ACCEPTED {symbol} attempt={sell_attempt} "
-                f"order_id={sell.order_id} qty={sell_qty_decimal}",
+                f"MARKET_SELL_ALL_ACCEPTED {symbol} attempt={sell_attempt} "
+                f"order_id={sell.order_id} qty={tradable_qty} "
+                f"available_before={available_qty}",
                 flush=True,
             )
 
@@ -150,30 +185,31 @@ async def trade_one(client, symbol, pairs):
 
             if not sell_order or sell_order.status not in ("filled", "canceled", "rejected"):
                 print(
-                    f"SELL_NOT_CONFIRMED {symbol}: cannot safely retry; "
-                    f"order_id={sell.order_id}",
+                    f"SELL_NOT_CONFIRMED {symbol}: will not submit duplicate sell "
+                    f"for order_id={sell.order_id}",
                     flush=True,
                 )
                 break
 
             sold_qty = sell_order.cum_qty.as_decimal()
-            remaining_qty = max(Decimal("0"), remaining_qty - sold_qty)
             print(
                 f"SELL_RECONCILED {symbol} status={sell_order.status} "
-                f"sold={sold_qty} remaining={remaining_qty}",
+                f"sold={sold_qty}",
                 flush=True,
             )
-            if remaining_qty <= 0:
-                print(f"POSITION_CLOSED {symbol}: all purchased quantity sold", flush=True)
+            if sold_qty <= 0:
+                print(f"SELL_NO_FILL {symbol}: status={sell_order.status}", flush=True)
                 break
-            if sell_attempt == 5:
-                print(
-                    f"SELL_REMAINDER_UNSOLD {symbol} remaining={remaining_qty}; "
-                    "manual review may be needed",
-                    flush=True,
-                )
-            else:
-                await asyncio.sleep(3)
+
+            # Re-read available balance on the next pass; this also captures
+            # partial fills and any inventory that was already in the account.
+            await asyncio.sleep(2)
+        else:
+            print(
+                f"SELL_REMAINDER_CHECK_LIMIT {symbol}: balance may remain; "
+                "inspect the latest balance snapshot",
+                flush=True,
+            )
     except Exception as exc:
         print(f"TRADE_FAILED {symbol}: {type(exc).__name__}: {exc}", flush=True)
 
@@ -208,7 +244,7 @@ async def main():
 
         config = await client.market_data.get_spot_config()
         pairs = {p["symbol"]: p for p in config.raw["pairs"]}
-        await asyncio.gather(*(trade_one(client, symbol, pairs) for symbol in SYMBOLS))
+        await asyncio.gather(*(trade_one(client, symbol, pairs, config.raw.get("assets", [])) for symbol in SYMBOLS))
 
 
 if __name__ == "__main__":
