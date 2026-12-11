@@ -17,7 +17,7 @@ jobs:
           cache: pip
       - name: Install Polyester SDK
         run: pip install -r requirements.txt
-      - name: Buy configured pairs and sell all available balance 5 minutes after each confirmed fill
+      - name: Buy configured pairs and sell all available balance 5 minutes after order acceptance
         env:
           POLYESTER_API_KEY_ID: ${{ secrets.POLYESTER_API_KEY_ID }}
           POLYESTER_API_PRIVATE_KEY: ${{ secrets.POLYESTER_API_PRIVATE_KEY }}
