@@ -1,8 +1,8 @@
 """Recurring Polyester Testnet trader.
 
-Each workflow invocation buys every enabled configured pair, confirms the actual
-filled quantity, holds that position for 60 minutes, then submits a market sell.
-The GitHub Actions schedule starts a new invocation every 10 minutes.
+Each scheduled invocation buys configured pairs, waits five minutes from
+acceptance, then sells the full available trading balance for each base asset.
+Order-status reads are best-effort: a read timeout must not strand a position.
 """
 import asyncio
 import os
@@ -88,6 +88,8 @@ async def trade_one(client, symbol, pairs, config_assets):
         return
 
     try:
+        client_order_id = f"mbuy-{symbol.lower()}-{uuid.uuid4().hex[:12]}"
+        accepted_at = asyncio.get_running_loop().time()
         buy = await client.orders.create(
             symbol=symbol,
             side="buy",
@@ -95,44 +97,63 @@ async def trade_one(client, symbol, pairs, config_assets):
             tif="ioc",
             max_quote_debit=format(budget, "f"),
             max_slippage_bps=MAX_SLIPPAGE_BPS,
-            client_order_id=f"mbuy-{symbol.lower()}-{uuid.uuid4().hex[:12]}",
+            client_order_id=client_order_id,
         )
         print(
             f"MARKET_BUY_ACCEPTED {symbol} order_id={buy.order_id} "
-            f"budget={budget}",
+            f"client_order_id={client_order_id} budget={budget}",
             flush=True,
         )
 
+        # Status reads are diagnostic, not a gate to the exit. The old code
+        # aborted here after repeated read timeouts, leaving accepted buys
+        # without ever reaching the sell stage.
         order = None
-        for _ in range(60):
-            details = await retry_read(
-                f"buy order {symbol} {buy.order_id}",
-                lambda: client.orders.get(key=OrderId(buy.order_id)),
-            )
-            order = details.order
-            if order and order.status in ("filled", "canceled", "rejected"):
-                break
-            await asyncio.sleep(2)
-
-        if not order or order.status not in ("filled", "canceled", "rejected"):
+        try:
+            for _ in range(10):
+                details = await retry_read(
+                    f"buy order {symbol} {buy.order_id}",
+                    lambda: client.orders.get(key=OrderId(buy.order_id)),
+                    attempts=2,
+                )
+                order = details.order
+                if order and order.status in ("filled", "canceled", "rejected"):
+                    break
+                await asyncio.sleep(2)
+        except Exception as read_exc:
             print(
-                f"BUY_NOT_CONFIRMED {symbol}: refusing timed sell; "
-                f"status={getattr(order, 'status', 'unknown')}",
+                f"BUY_STATUS_READ_FAILED {symbol} order_id={buy.order_id} "
+                f"error={type(read_exc).__name__}: {read_exc}; "
+                "will check actual available balance before selling",
                 flush=True,
             )
-            return
 
-        filled_qty = order.cum_qty.as_decimal()
-        if filled_qty <= 0:
-            print(f"BUY_NO_FILL {symbol}: status={order.status}", flush=True)
-            return
+        elapsed = asyncio.get_running_loop().time() - accepted_at
+        remaining_hold = max(0, HOLD_SECONDS - int(elapsed))
+        if remaining_hold:
+            print(
+                f"HOLD_TIMER {symbol} remaining_seconds={remaining_hold}",
+                flush=True,
+            )
+            await asyncio.sleep(remaining_hold)
 
-        print(
-            f"BUY_CONFIRMED {symbol} status={order.status} "
-            f"filled_qty={filled_qty}; holding {HOLD_SECONDS} seconds",
-            flush=True,
-        )
-        await asyncio.sleep(HOLD_SECONDS)
+        if order and order.status in ("canceled", "rejected"):
+            print(
+                f"BUY_TERMINAL {symbol} status={order.status}; "
+                "checking actual balance and applying sell-all policy",
+                flush=True,
+            )
+        elif order and order.status == "filled":
+            print(
+                f"BUY_CONFIRMED {symbol} filled_qty={order.cum_qty.as_decimal()}",
+                flush=True,
+            )
+        else:
+            print(
+                f"BUY_STATUS_UNKNOWN {symbol}; sell stage will use only "
+                "the exchange-reported available balance",
+                flush=True,
+            )
 
         # After the hold, sell the FULL available trading balance of this
         # pair's base asset, including leftover inventory from earlier trades.
