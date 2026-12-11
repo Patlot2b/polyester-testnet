@@ -15,9 +15,9 @@ One-shot Testnet spot entry runner for BTC, SOL, HYPE, BONK, BNB and ETH.
 
 A buy limit may fill at the limit or lower, so its take-profit trigger is at least 2% above the actual fill price. ETH's market buy and timed market sell each use a 1% maximum slippage guard; an IOC order may partially fill or not fill if liquidity is insufficient. Fees and slippage affect realized P&L.
 
-## Important: one-shot workflow
+## Automatic schedule and repeat trades
 
-Run **Actions → Polyester Testnet Spot Trader → Run workflow** manually. Do not add a schedule: each run can open a new position in every pair. Existing positions and repeat runs must be checked before running again.
+The GitHub Actions workflow is scheduled with `*/30 * * * *` (every 30 minutes, UTC) and can also be started manually from **Actions → Polyester Testnet Spot Trader → Run workflow**. Every run can submit new entries for all configured pairs; it does not check whether an earlier position is still open. ETH holds a confirmed fill for one hour before its market sell, so multiple scheduled runs can be active at the same time. Review open positions and testnet balances regularly.
 
 ## Required GitHub Actions secrets
 
