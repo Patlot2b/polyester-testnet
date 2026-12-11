@@ -16,7 +16,10 @@ SYMBOLS = [s.strip().upper() for s in os.getenv(
 ).split(",") if s.strip()]
 QUOTE_PER_TRADE = Decimal(os.getenv("QUOTE_PER_TRADE", "6"))
 PAIR_BUDGETS = {
-    "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "6")),
+    "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "15")),
+    "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "10")),
+    "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "25")),
+    "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "20")),
     "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "15")),
     "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "21")),
 }
