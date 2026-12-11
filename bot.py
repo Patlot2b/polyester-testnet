@@ -144,6 +144,20 @@ async def trade_one(client, symbol, pairs, config_assets):
             tradable_qty = (available_qty / step).to_integral_value(
                 rounding="ROUND_FLOOR"
             ) * step
+            max_market_qty = dec(pair.get("maxMarketQtyBase") or "0")
+            max_market_notional = dec(pair.get("maxMarketNotionalQuote") or "0")
+            if max_market_qty > 0:
+                tradable_qty = min(
+                    tradable_qty,
+                    (max_market_qty / step).to_integral_value(rounding="ROUND_FLOOR") * step,
+                )
+            if max_market_notional > 0 and bid_now > 0:
+                notional_cap_qty = (
+                    (max_market_notional / bid_now / step).to_integral_value(
+                        rounding="ROUND_FLOOR"
+                    ) * step
+                )
+                tradable_qty = min(tradable_qty, notional_cap_qty)
             if tradable_qty <= 0 or tradable_qty < min_qty:
                 print(
                     f"SELL_DUST_REMAINS {symbol} available={available_qty}; "
