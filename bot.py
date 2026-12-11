@@ -20,7 +20,7 @@ PAIR_BUDGETS = {
     "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "15")),
     "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "21")),
 }
-HOLD_SECONDS = int(os.getenv("HOLD_SECONDS", "3600"))
+HOLD_SECONDS = int(os.getenv("HOLD_SECONDS", "300"))
 MAX_SPREAD_BPS = Decimal(os.getenv("MAX_SPREAD_BPS", "100"))
 MAX_SLIPPAGE_BPS = int(os.getenv("MAX_SLIPPAGE_BPS", "100"))
 
