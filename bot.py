@@ -66,7 +66,10 @@ async def trade_one(client, symbol, pairs, config_assets):
         )
         return
 
-    book = await retry_read(\n        f"initial order book {symbol}",\n        lambda: client.orderbook.get(symbol=symbol, depth=5),\n    )
+    book = await retry_read(
+        f"initial order book {symbol}",
+        lambda: client.orderbook.get(symbol=symbol, depth=5),
+    )
     if not book.available or not book.bids or not book.asks:
         print(f"SKIP {symbol}: order book unavailable", flush=True)
         return
@@ -102,7 +105,10 @@ async def trade_one(client, symbol, pairs, config_assets):
 
         order = None
         for _ in range(60):
-            details = await retry_read(\n                f"buy order {symbol} {buy.order_id}",\n                lambda: client.orders.get(key=OrderId(buy.order_id)),\n            )
+            details = await retry_read(
+                f"buy order {symbol} {buy.order_id}",
+                lambda: client.orders.get(key=OrderId(buy.order_id)),
+            )
             order = details.order
             if order and order.status in ("filled", "canceled", "rejected"):
                 break
@@ -139,7 +145,10 @@ async def trade_one(client, symbol, pairs, config_assets):
         base_asset_id = int(asset_meta["ledgerId"])
 
         for sell_attempt in range(1, 8):
-            snapshot = await retry_read(\n                f"available balances {symbol}",\n                lambda: client.balances.list(),\n            )
+            snapshot = await retry_read(
+                f"available balances {symbol}",
+                lambda: client.balances.list(),
+            )
             balance = next(
                 (b for b in snapshot.balances if int(b.asset_id) == base_asset_id),
                 None,
@@ -155,7 +164,10 @@ async def trade_one(client, symbol, pairs, config_assets):
             step = dec(pair["stepSize"])
             min_qty = dec(pair.get("minQtyBase") or "0")
             min_notional = dec(pair.get("minNotionalQuote") or "0")
-            book_now = await retry_read(\n                f"sell order book {symbol}",\n                lambda: client.orderbook.get(symbol=symbol, depth=5),\n            )
+            book_now = await retry_read(
+                f"sell order book {symbol}",
+                lambda: client.orderbook.get(symbol=symbol, depth=5),
+            )
             if not book_now.available or not book_now.bids:
                 print(f"SELL_RETRY_LATER {symbol}: bid unavailable", flush=True)
                 break
@@ -210,7 +222,10 @@ async def trade_one(client, symbol, pairs, config_assets):
 
             sell_order = None
             for _ in range(60):
-                sell_details = await retry_read(\n                    f"sell order {symbol} {sell.order_id}",\n                    lambda: client.orders.get(key=OrderId(sell.order_id)),\n                )
+                sell_details = await retry_read(
+                    f"sell order {symbol} {sell.order_id}",
+                    lambda: client.orders.get(key=OrderId(sell.order_id)),
+                )
                 sell_order = sell_details.order
                 if sell_order and sell_order.status in ("filled", "canceled", "rejected"):
                     break
