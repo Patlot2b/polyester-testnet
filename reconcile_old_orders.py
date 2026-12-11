@@ -57,7 +57,7 @@ async def main():
         print("=== AVAILABLE TRADING BALANCES ===", flush=True)
         for balance in snapshot.balances:
             amount = Decimal(int(balance.available or "0")) / (Decimal(10) ** 18)
-            if amount != "0":
+            if amount != Decimal("0"):
                 print(
                     f"BALANCE {assets.get(int(balance.asset_id), balance.asset_id)} "
                     f"available={amount}",
