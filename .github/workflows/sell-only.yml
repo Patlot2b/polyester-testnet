@@ -1,0 +1,35 @@
+name: Polyester Testnet SELL ONLY
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        description: "Markets to sell (comma-separated)"
+        required: false
+        default: "BTC-USDT,SOL-USDT,HYPE-USDT,BONK-USDT,BNB-USDT,ETH-USDT"
+permissions:
+  contents: read
+concurrency:
+  group: polyester-testnet-sell-only
+  cancel-in-progress: false
+jobs:
+  sell-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install Polyester SDK
+        run: pip install -r requirements.txt
+      - name: Sell available balances only (NO BUY)
+        env:
+          POLYESTER_API_KEY_ID: ${{ secrets.POLYESTER_API_KEY_ID }}
+          POLYESTER_API_PRIVATE_KEY: ${{ secrets.POLYESTER_API_PRIVATE_KEY }}
+          POLYESTER_SUBACCOUNT_ID: ${{ secrets.POLYESTER_SUBACCOUNT_ID }}
+          BOT_SYMBOLS: ${{ inputs.symbols }}
+          MAX_SLIPPAGE_BPS: "100"
+          MAX_SELL_PASSES: "7"
+          POLL_ATTEMPTS: "30"
+        run: python sell_all.py
