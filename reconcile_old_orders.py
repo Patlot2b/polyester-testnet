@@ -4,8 +4,9 @@ This script NEVER submits, cancels, or modifies orders.
 """
 import asyncio
 import os
+from decimal import Decimal
 
-from polyester import AsyncPolyester, POLYESTER_TESTNET_ENVIRONMENT, format_ledger_u128
+from polyester import AsyncPolyester, POLYESTER_TESTNET_ENVIRONMENT
 from polyester.models import OrderId
 
 OLD_ORDERS = {
@@ -55,7 +56,7 @@ async def main():
         snapshot = await client.balances.list()
         print("=== AVAILABLE TRADING BALANCES ===", flush=True)
         for balance in snapshot.balances:
-            amount = format_ledger_u128(int(balance.available or "0"))
+            amount = Decimal(int(balance.available or "0")) / (Decimal(10) ** 18)
             if amount != "0":
                 print(
                     f"BALANCE {assets.get(int(balance.asset_id), balance.asset_id)} "
