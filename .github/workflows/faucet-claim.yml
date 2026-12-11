@@ -1,10 +1,7 @@
 name: Polyester Testnet Daily Faucet Claim
-# Runs a status check every six hours; claims only when the UTC daily reward is available.
+# Claims only on its six-hour schedule or manual request; code pushes do not trigger claims.
 
 on:
-  push:
-    branches:
-      - main
   schedule:
     - cron: "0 */6 * * *"
   workflow_dispatch:
