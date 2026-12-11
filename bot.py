@@ -226,6 +226,7 @@ async def trade_one(client, symbol, pairs, config_assets):
             )
     except Exception as exc:
         print(f"TRADE_FAILED {symbol}: {type(exc).__name__}: {exc}", flush=True)
+        raise
 
 
 async def main():
