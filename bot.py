@@ -23,7 +23,9 @@ PAIR_BUDGETS = {
     "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "15")),
     "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "21")),
 }
-HOLD_SECONDS = int(os.getenv("HOLD_SECONDS", "300"))
+HOLD_SECONDS = int(os.getenv("HOLD_SECONDS", "1200"))
+BUY_INTERVAL_SECONDS = int(os.getenv("BUY_INTERVAL_SECONDS", "2400"))
+RUN_WINDOW_SECONDS = int(os.getenv("RUN_WINDOW_SECONDS", "19800"))
 MAX_SPREAD_BPS = Decimal(os.getenv("MAX_SPREAD_BPS", "100"))
 MAX_SLIPPAGE_BPS = int(os.getenv("MAX_SLIPPAGE_BPS", "100"))
 
@@ -214,7 +216,28 @@ async def main():
 
         config = await client.market_data.get_spot_config()
         pairs = {p["symbol"]: p for p in config.raw["pairs"]}
-        await asyncio.gather(*(trade_one(client, symbol, pairs, config.raw.get("assets", [])) for symbol in SYMBOLS))
+        loop = asyncio.get_running_loop()
+        run_started = loop.time()
+        cycle = 0
+        while loop.time() - run_started < RUN_WINDOW_SECONDS:
+            cycle_started = loop.time()
+            remaining = RUN_WINDOW_SECONDS - (cycle_started - run_started)
+            if remaining < HOLD_SECONDS + 180:
+                print(f"STOP_NEW_BUY: only {int(remaining)} seconds remain in this Actions run", flush=True)
+                break
+            cycle += 1
+            print(f"BUY_CYCLE_START cycle={cycle} hold_seconds={HOLD_SECONDS} target_interval_seconds={BUY_INTERVAL_SECONDS}", flush=True)
+            await asyncio.gather(*(trade_one(client, symbol, pairs, config.raw.get("assets", [])) for symbol in SYMBOLS))
+            elapsed = loop.time() - cycle_started
+            wait_seconds = max(0, BUY_INTERVAL_SECONDS - elapsed)
+            remaining = RUN_WINDOW_SECONDS - (loop.time() - run_started)
+            if wait_seconds:
+                if remaining <= HOLD_SECONDS + 180:
+                    print(f"STOP_BEFORE_NEXT_BUY: remaining_run_seconds={int(remaining)}", flush=True)
+                    break
+                print(f"WAIT_FOR_NEXT_BUY seconds={int(wait_seconds)}", flush=True)
+                await asyncio.sleep(wait_seconds)
+        print(f"RUN_WINDOW_FINISHED cycles={cycle}", flush=True)
 
 
 if __name__ == "__main__":
