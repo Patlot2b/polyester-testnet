@@ -21,7 +21,7 @@ jobs:
           cache: pip
       - name: Install Polyester SDK
         run: pip install -r requirements.txt
-      - name: Run recurring buy cycles every 40 minutes and sell all available balance 20 minutes after each buy
+      - name: Buy every 30 minutes and sell each token when its position value reaches 300 USDT
         env:
           POLYESTER_API_KEY_ID: ${{ secrets.POLYESTER_API_KEY_ID }}
           POLYESTER_API_PRIVATE_KEY: ${{ secrets.POLYESTER_API_PRIVATE_KEY }}
@@ -34,8 +34,9 @@ jobs:
           BONK_QUOTE_PER_TRADE: "20"
           BNB_QUOTE_PER_TRADE: "15"
           ETH_QUOTE_PER_TRADE: "21"
-          HOLD_SECONDS: "1200"
-          BUY_INTERVAL_SECONDS: "2400"
+          BUY_INTERVAL_SECONDS: "1800"
+          SELL_TARGET_USDT: "300"
+          MONITOR_INTERVAL_SECONDS: "30"
           RUN_WINDOW_SECONDS: "19800"
           MAX_SPREAD_BPS: "100"
           MAX_SLIPPAGE_BPS: "100"
