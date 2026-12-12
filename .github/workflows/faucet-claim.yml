@@ -1,9 +1,9 @@
 name: Polyester Testnet Daily Faucet Claim
-# Claims only on its six-hour schedule or manual request; code pushes do not trigger claims.
+# Claims daily at 08:00 WIB or by manual request; code pushes do not trigger claims.
 
 on:
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "0 1 * * *" # 08:00 WIB (01:00 UTC)
   workflow_dispatch:
 
 permissions:
