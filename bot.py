@@ -1,10 +1,15 @@
 """Recurring Polyester testnet trader with daily pair rotation.
 
-Buys every 30 minutes on the day's active pair group (the group changes
+Buys every 15 minutes on the day's active pair group (the group changes
 every 24 hours at 00:00 UTC, aligned with the daily faucet reset) and
 liquidates any pool token whose position reaches $300 USDT. All pool
 pairs are monitored for the sell target every day, so a position built
 up on one day is still sold after its pair rotates out.
+
+Sizing targets roughly $20,000 of total trade volume (buys + sells) per
+24 hours: about $10,000 of buys per day across the six active pairs,
+with sells recycling a similar amount. A pro-rata cap per run window
+pauses new buys if this run's volume would exceed the daily maximum.
 """
 import asyncio
 import os
@@ -35,7 +40,7 @@ def active_symbols(today=None):
     return ROTATION_GROUPS[active_group_index(today)]
 
 
-QUOTE_PER_TRADE = Decimal(os.getenv("ROTATION_QUOTE_PER_TRADE", "15"))
+QUOTE_PER_TRADE = Decimal(os.getenv("ROTATION_QUOTE_PER_TRADE", "17"))
 PAIR_BUDGETS = {
     "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "15")),
     "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "10")),
@@ -44,8 +49,25 @@ PAIR_BUDGETS = {
     "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "15")),
     "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "21")),
 }
-BUY_INTERVAL_SECONDS = int(os.getenv("BUY_INTERVAL_SECONDS", "1800"))
+BUY_INTERVAL_SECONDS = int(os.getenv("BUY_INTERVAL_SECONDS", "900"))
 RUN_WINDOW_SECONDS = int(os.getenv("RUN_WINDOW_SECONDS", "19800"))
+MAX_DAILY_VOLUME_USDT = Decimal(os.getenv("MAX_DAILY_VOLUME_USDT", "20000"))
+# Each run may use its pro-rata share of the daily volume maximum, so
+# back-to-back runs together stay within the 24-hour cap.
+RUN_VOLUME_CAP_USDT = MAX_DAILY_VOLUME_USDT * Decimal(RUN_WINDOW_SECONDS) / Decimal(86400)
+
+_run_volume_usdt = Decimal("0")
+
+
+def record_volume(notional_usdt, label):
+    global _run_volume_usdt
+    _run_volume_usdt += Decimal(notional_usdt)
+    print(
+        f"VOLUME_RUN {label} run_volume_usdt={_run_volume_usdt:.2f} "
+        f"run_cap_usdt={RUN_VOLUME_CAP_USDT:.2f} max_daily_usdt={MAX_DAILY_VOLUME_USDT}",
+        flush=True,
+    )
+    return _run_volume_usdt
 SELL_TARGET_USDT = Decimal(os.getenv("SELL_TARGET_USDT", "300"))
 MONITOR_INTERVAL_SECONDS = int(os.getenv("MONITOR_INTERVAL_SECONDS", "30"))
 MAX_SPREAD_BPS = Decimal(os.getenv("MAX_SPREAD_BPS", "100"))
@@ -79,6 +101,9 @@ async def get_available_qty(client, base_asset_id):
 
 
 async def buy_one(client, symbol, pair):
+    if _run_volume_usdt >= RUN_VOLUME_CAP_USDT:
+        print(f"VOLUME_CAP_REACHED {symbol}: run_volume_usdt={_run_volume_usdt:.2f} run_cap_usdt={RUN_VOLUME_CAP_USDT:.2f}; skipping buy", flush=True)
+        return
     budget = PAIR_BUDGETS.get(symbol, QUOTE_PER_TRADE)
     min_notional = dec(pair.get("minNotionalQuote") or "0")
     if budget < min_notional:
@@ -109,6 +134,9 @@ async def buy_one(client, symbol, pair):
             order = details.order
             if order and order.status in ("filled", "canceled", "rejected"):
                 print(f"BUY_RECONCILED {symbol} status={order.status} filled_qty={order.cum_qty.as_decimal()}", flush=True)
+                if order.status == "filled":
+                    # Approximate buy notional with the quote budget spent.
+                    record_volume(budget, f"buy {symbol}")
                 return
             await asyncio.sleep(2)
     except Exception as exc:
@@ -161,6 +189,7 @@ async def sell_all(client, symbol, pair, base_asset_id):
         print(f"SELL_RECONCILED {symbol} status={terminal.status} sold_qty={sold}", flush=True)
         if sold <= 0:
             return
+        record_volume(sold * bid, f"sell {symbol}")
         await asyncio.sleep(2)
     print(f"SELL_REMAINDER_CHECK_LIMIT {symbol}", flush=True)
 
