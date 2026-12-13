@@ -21,20 +21,20 @@ jobs:
           cache: pip
       - name: Install Polyester SDK
         run: pip install -r requirements.txt
-      - name: Buy every 30 minutes and sell each token when its position value reaches 300 USDT
+      - name: Buy every 15 minutes on the daily pair group, sell at 300 USDT, max 20000 USDT volume per 24h
         env:
           POLYESTER_API_KEY_ID: ${{ secrets.POLYESTER_API_KEY_ID }}
           POLYESTER_API_PRIVATE_KEY: ${{ secrets.POLYESTER_API_PRIVATE_KEY }}
           POLYESTER_SUBACCOUNT_ID: ${{ secrets.POLYESTER_SUBACCOUNT_ID }}
-          BOT_SYMBOLS: BTC-USDT,SOL-USDT,HYPE-USDT,BONK-USDT,BNB-USDT,ETH-USDT
-          QUOTE_PER_TRADE: "6"
+          ROTATION_QUOTE_PER_TRADE: "17"
+          MAX_DAILY_VOLUME_USDT: "20000"
           BTC_QUOTE_PER_TRADE: "15"
           SOL_QUOTE_PER_TRADE: "10"
           HYPE_QUOTE_PER_TRADE: "25"
           BONK_QUOTE_PER_TRADE: "20"
           BNB_QUOTE_PER_TRADE: "15"
           ETH_QUOTE_PER_TRADE: "21"
-          BUY_INTERVAL_SECONDS: "1800"
+          BUY_INTERVAL_SECONDS: "900"
           SELL_TARGET_USDT: "300"
           MONITOR_INTERVAL_SECONDS: "30"
           RUN_WINDOW_SECONDS: "19800"
