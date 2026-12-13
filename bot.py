@@ -6,8 +6,8 @@ liquidates any pool token whose position reaches $300 USDT. All pool
 pairs are monitored for the sell target every day, so a position built
 up on one day is still sold after its pair rotates out.
 
-Sizing targets roughly $20,000 of total trade volume (buys + sells) per
-24 hours: about $10,000 of buys per day across the six active pairs,
+Sizing targets roughly $60,000 of total trade volume (buys + sells) per
+24 hours: about $30,000 of buys per day across the six active pairs,
 with sells recycling a similar amount. A pro-rata cap per run window
 pauses new buys if this run's volume would exceed the daily maximum.
 """
@@ -40,18 +40,18 @@ def active_symbols(today=None):
     return ROTATION_GROUPS[active_group_index(today)]
 
 
-QUOTE_PER_TRADE = Decimal(os.getenv("ROTATION_QUOTE_PER_TRADE", "17"))
+QUOTE_PER_TRADE = Decimal(os.getenv("ROTATION_QUOTE_PER_TRADE", "51"))
 PAIR_BUDGETS = {
-    "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "15")),
-    "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "10")),
-    "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "25")),
-    "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "20")),
-    "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "15")),
-    "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "21")),
+    "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "45")),
+    "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "30")),
+    "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "75")),
+    "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "60")),
+    "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "45")),
+    "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "63")),
 }
 BUY_INTERVAL_SECONDS = int(os.getenv("BUY_INTERVAL_SECONDS", "900"))
 RUN_WINDOW_SECONDS = int(os.getenv("RUN_WINDOW_SECONDS", "19800"))
-MAX_DAILY_VOLUME_USDT = Decimal(os.getenv("MAX_DAILY_VOLUME_USDT", "20000"))
+MAX_DAILY_VOLUME_USDT = Decimal(os.getenv("MAX_DAILY_VOLUME_USDT", "60000"))
 # Each run may use its pro-rata share of the daily volume maximum, so
 # back-to-back runs together stay within the 24-hour cap.
 RUN_VOLUME_CAP_USDT = MAX_DAILY_VOLUME_USDT * Decimal(RUN_WINDOW_SECONDS) / Decimal(86400)

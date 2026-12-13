@@ -5,13 +5,13 @@ Recurring Testnet spot trader with daily pair rotation. Testnet only, no withdra
 ## Strategy
 
 - Buys every 15 minutes on the day's active pair group; the group changes every 24 hours at 00:00 UTC (07:00 WIB), aligned with the daily faucet reset.
-- Volume target/maximum: about 20,000 USDT of total trade volume (buys + sells) per 24 hours — roughly 10,000 USDT of buys per day with sells recycling a similar amount. Each run pauses new buys if its pro-rata share of the daily volume maximum is reached (`MAX_DAILY_VOLUME_USDT`, default 20000).
+- Volume target/maximum: about 60,000 USDT of total trade volume (buys + sells) per 24 hours — roughly 30,000 USDT of buys per day with sells recycling a similar amount. Each run pauses new buys if its pro-rata share of the daily volume maximum is reached (`MAX_DAILY_VOLUME_USDT`, default 60000).
 - Rotation groups (anchor: group 0 active on 2026-12-13, then advancing one group per UTC day):
   - Group 0: BTC, SOL, HYPE, BONK, BNB, ETH (all `-USDT`)
   - Group 1: DOGE, XRP, LTC, ZEC, AVAX, ARB
   - Group 2: BCH, ETC, POL, TRX, WLD, SHIB
 - All 18 pool pairs are monitored for the sell target every day: when a token's available position value reaches 300 USDT, the bot market-sells the available balance. Rotated-out pairs are checked every 5 minutes so positions are not stranded.
-- Buy budgets per cycle: BTC 15, SOL 10, HYPE 25, BONK 20, BNB 15, ETH 21 USDT; other pool pairs 17 USDT (`ROTATION_QUOTE_PER_TRADE`). At 96 cycles per day that is about 10,176 USDT/day of buys for group 0 and 9,792 USDT/day for groups 1–2, before skips, fees, and downtime.
+- Buy budgets per cycle: BTC 45, SOL 30, HYPE 75, BONK 60, BNB 45, ETH 63 USDT; other pool pairs 51 USDT (`ROTATION_QUOTE_PER_TRADE`). At 96 cycles per day that is about 30,528 USDT/day of buys for group 0 and 29,376 USDT/day for groups 1–2, before skips, fees, and downtime.
 - Market IOC buys with a 1% maximum slippage guard; skips pairs that are disabled, missing books, overly wide spreads (>100 bps), or below exchange minimums.
 
 ## Schedule
