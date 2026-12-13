@@ -1,14 +1,41 @@
-"""Recurring Polyester testnet trader: buy every 30 minutes; liquidate a token when its position reaches $300 USDT."""
+"""Recurring Polyester testnet trader with daily pair rotation.
+
+Buys every 30 minutes on the day's active pair group (the group changes
+every 24 hours at 00:00 UTC, aligned with the daily faucet reset) and
+liquidates any pool token whose position reaches $300 USDT. All pool
+pairs are monitored for the sell target every day, so a position built
+up on one day is still sold after its pair rotates out.
+"""
 import asyncio
 import os
 import uuid
+from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_FLOOR
 
 from polyester import AsyncPolyester, POLYESTER_TESTNET_ENVIRONMENT
 from polyester.models import OrderId
 
-SYMBOLS = [s.strip().upper() for s in os.getenv("BOT_SYMBOLS", "BTC-USDT,SOL-USDT,HYPE-USDT,BONK-USDT,BNB-USDT,ETH-USDT").split(",") if s.strip()]
-QUOTE_PER_TRADE = Decimal(os.getenv("QUOTE_PER_TRADE", "6"))
+# Three groups of six USDT pairs, rotated daily. Group 0 was the active
+# set on the anchor date; each following UTC day advances one group.
+ROTATION_GROUPS = [
+    ["BTC-USDT", "SOL-USDT", "HYPE-USDT", "BONK-USDT", "BNB-USDT", "ETH-USDT"],
+    ["DOGE-USDT", "XRP-USDT", "LTC-USDT", "ZEC-USDT", "AVAX-USDT", "ARB-USDT"],
+    ["BCH-USDT", "ETC-USDT", "POL-USDT", "TRX-USDT", "WLD-USDT", "SHIB-USDT"],
+]
+ROTATION_ANCHOR = date(2026, 12, 13)
+SYMBOLS = [symbol for group in ROTATION_GROUPS for symbol in group]
+
+
+def active_group_index(today=None):
+    today = today or datetime.now(timezone.utc).date()
+    return (today - ROTATION_ANCHOR).days % len(ROTATION_GROUPS)
+
+
+def active_symbols(today=None):
+    return ROTATION_GROUPS[active_group_index(today)]
+
+
+QUOTE_PER_TRADE = Decimal(os.getenv("ROTATION_QUOTE_PER_TRADE", "15"))
 PAIR_BUDGETS = {
     "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "15")),
     "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "10")),
@@ -149,15 +176,22 @@ async def run_symbol(client, symbol, pair, config_assets, stop_at):
         return
     asset_id = int(meta["ledgerId"])
     next_buy = asyncio.get_running_loop().time()
+    was_active = None
     while asyncio.get_running_loop().time() < stop_at:
         now = asyncio.get_running_loop().time()
-        if now >= next_buy:
+        is_active = symbol in active_symbols()
+        if is_active != was_active:
+            print(f"PAIR_ROTATION {symbol} active={is_active} group={active_group_index()}", flush=True)
+            was_active = is_active
+            if is_active:
+                next_buy = now
+        if is_active and now >= next_buy:
             print(f"BUY_CYCLE {symbol} interval_seconds={BUY_INTERVAL_SECONDS}", flush=True)
             try:
                 await buy_one(client, symbol, pair)
             except Exception as exc:
                 print(f"BUY_FAILED {symbol}: {type(exc).__name__}: {exc}", flush=True)
-            next_buy = max(next_buy + BUY_INTERVAL_SECONDS, asyncio.get_running_loop().time())
+            next_buy = asyncio.get_running_loop().time() + BUY_INTERVAL_SECONDS
         try:
             available = await get_available_qty(client, asset_id)
             book = await retry_read(f"monitor book {symbol}", lambda: client.orderbook.get(symbol=symbol, depth=1))
@@ -170,7 +204,10 @@ async def run_symbol(client, symbol, pair, config_assets, stop_at):
                     await sell_all(client, symbol, pair, asset_id)
         except Exception as exc:
             print(f"MONITOR_FAILED {symbol}: {type(exc).__name__}: {exc}", flush=True)
-        await asyncio.sleep(min(MONITOR_INTERVAL_SECONDS, max(1, next_buy - asyncio.get_running_loop().time())))
+        # Active pairs are checked every monitor interval; rotated-out
+        # pairs only need periodic sell-target checks.
+        interval = MONITOR_INTERVAL_SECONDS if is_active else max(MONITOR_INTERVAL_SECONDS, 300)
+        await asyncio.sleep(min(interval, max(1, stop_at - asyncio.get_running_loop().time())))
 
 
 async def main():
@@ -194,7 +231,7 @@ async def main():
         config = await client.market_data.get_spot_config()
         pairs = {p["symbol"]: p for p in config.raw["pairs"]}
         stop_at = asyncio.get_running_loop().time() + RUN_WINDOW_SECONDS
-        print(f"BOT_START symbols={','.join(SYMBOLS)} buy_interval_seconds={BUY_INTERVAL_SECONDS} sell_target_usdt={SELL_TARGET_USDT} run_window_seconds={RUN_WINDOW_SECONDS}", flush=True)
+        print(f"BOT_START pool={','.join(SYMBOLS)} active_group={active_group_index()} active_symbols={','.join(active_symbols())} buy_interval_seconds={BUY_INTERVAL_SECONDS} sell_target_usdt={SELL_TARGET_USDT} run_window_seconds={RUN_WINDOW_SECONDS}", flush=True)
         await asyncio.gather(*(run_symbol(client, symbol, pairs.get(symbol), config.raw.get("assets", []), stop_at) for symbol in SYMBOLS))
         print("RUN_WINDOW_FINISHED", flush=True)
 
