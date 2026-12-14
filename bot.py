@@ -4,7 +4,9 @@ Buys every 15 minutes on the day's six active pairs (the group changes
 every 24 hours at 00:00 UTC, aligned with the daily faucet reset) and
 liquidates any pool token whose position reaches $300 USDT. All 18
 pool pairs are monitored for the sell target every day, so a position
-built up on one day is still sold after its pair rotates out.
+built up on one day is still sold after its pair rotates out. As a
+backup, if the available USDT balance falls below one full buy cycle
+($600), active positions are sold to recycle USDT instead of buying.
 
 Buy budgets are tiered $50-$150 per pair (minimum $50, maximum $150),
 $600 per cycle for each group. Sizing targets roughly $120,000 of
@@ -88,6 +90,13 @@ def record_volume(notional_usdt, label):
     )
     return _run_volume_usdt
 SELL_TARGET_USDT = Decimal(os.getenv("SELL_TARGET_USDT", "300"))
+# Sell to recycle USDT when the available USDT balance cannot cover
+# one full buy cycle of the six active pairs ($600 in total).
+USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT", "600"))
+
+
+def should_sell_for_usdt(usdt_available, threshold=USDT_LOW_SELL_THRESHOLD_USDT):
+    return usdt_available is not None and threshold > 0 and usdt_available < threshold
 MONITOR_INTERVAL_SECONDS = int(os.getenv("MONITOR_INTERVAL_SECONDS", "30"))
 MAX_SPREAD_BPS = Decimal(os.getenv("MAX_SPREAD_BPS", "100"))
 MAX_SLIPPAGE_BPS = int(os.getenv("MAX_SLIPPAGE_BPS", "100"))
@@ -213,7 +222,7 @@ async def sell_all(client, symbol, pair, base_asset_id):
     print(f"SELL_REMAINDER_CHECK_LIMIT {symbol}", flush=True)
 
 
-async def run_symbol(client, symbol, pair, config_assets, stop_at):
+async def run_symbol(client, symbol, pair, config_assets, stop_at, usdt_asset_id=None):
     if pair is None or pair.get("status") != "PAIR_STATUS_ENABLED":
         print(f"SKIP {symbol}: pair missing or disabled", flush=True)
         return
@@ -235,10 +244,24 @@ async def run_symbol(client, symbol, pair, config_assets, stop_at):
                 next_buy = now
         if is_active and now >= next_buy:
             print(f"BUY_CYCLE {symbol} interval_seconds={BUY_INTERVAL_SECONDS}", flush=True)
-            try:
-                await buy_one(client, symbol, pair)
-            except Exception as exc:
-                print(f"BUY_FAILED {symbol}: {type(exc).__name__}: {exc}", flush=True)
+            usdt_available = None
+            if usdt_asset_id is not None:
+                try:
+                    usdt_available = await get_available_qty(client, usdt_asset_id)
+                except Exception as exc:
+                    print(f"USDT_CHECK_FAILED {symbol}: {type(exc).__name__}: {exc}; proceeding with buy", flush=True)
+            if should_sell_for_usdt(usdt_available):
+                budget = PAIR_BUDGETS.get(symbol, QUOTE_PER_TRADE)
+                print(f"USDT_LOW_SELL {symbol} usdt_available={usdt_available:.2f} threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT} budget_usdt={budget}; selling position to recycle USDT instead of buying", flush=True)
+                try:
+                    await sell_all(client, symbol, pair, asset_id)
+                except Exception as exc:
+                    print(f"USDT_LOW_SELL_FAILED {symbol}: {type(exc).__name__}: {exc}", flush=True)
+            else:
+                try:
+                    await buy_one(client, symbol, pair)
+                except Exception as exc:
+                    print(f"BUY_FAILED {symbol}: {type(exc).__name__}: {exc}", flush=True)
             next_buy = asyncio.get_running_loop().time() + BUY_INTERVAL_SECONDS
         try:
             available = await get_available_qty(client, asset_id)
@@ -279,8 +302,13 @@ async def main():
         config = await client.market_data.get_spot_config()
         pairs = {p["symbol"]: p for p in config.raw["pairs"]}
         stop_at = asyncio.get_running_loop().time() + RUN_WINDOW_SECONDS
-        print(f"BOT_START pool={','.join(SYMBOLS)} active_group={active_group_index()} active_symbols={','.join(active_symbols())} buy_interval_seconds={BUY_INTERVAL_SECONDS} sell_target_usdt={SELL_TARGET_USDT} run_window_seconds={RUN_WINDOW_SECONDS}", flush=True)
-        await asyncio.gather(*(run_symbol(client, symbol, pairs.get(symbol), config.raw.get("assets", []), stop_at) for symbol in SYMBOLS))
+        assets = config.raw.get("assets", [])
+        usdt_meta = next((a for a in assets if a.get("asset") == "USDT"), None)
+        usdt_asset_id = int(usdt_meta["ledgerId"]) if usdt_meta else None
+        if usdt_asset_id is None:
+            print("USDT_ASSET_NOT_FOUND: USDT-low sell backup disabled", flush=True)
+        print(f"BOT_START pool={','.join(SYMBOLS)} active_group={active_group_index()} active_symbols={','.join(active_symbols())} buy_interval_seconds={BUY_INTERVAL_SECONDS} sell_target_usdt={SELL_TARGET_USDT} usdt_low_sell_threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT} run_window_seconds={RUN_WINDOW_SECONDS}", flush=True)
+        await asyncio.gather(*(run_symbol(client, symbol, pairs.get(symbol), assets, stop_at, usdt_asset_id) for symbol in SYMBOLS))
         print("RUN_WINDOW_FINISHED", flush=True)
 
 

@@ -16,6 +16,7 @@ Recurring Testnet spot trader with daily pair rotation. Testnet only, no withdra
   - At 96 cycles per day that is about 57,600 USDT/day of buys before skips, fees, and downtime.
 - Volume target/maximum: about 120,000 USDT of total trade volume (buys + sells) per 24 hours, with sells recycling a similar amount to buys. Each run pauses new buys if its pro-rata share of the daily volume maximum is reached (`MAX_DAILY_VOLUME_USDT`, default 120000).
 - Sell target: when a token's available position value reaches 300 USDT, the bot market-sells the available balance. All 18 pool pairs are monitored every day, so positions are not stranded after rotation.
+- USDT-low backup: if the available USDT balance falls below one full buy cycle (600 USDT, `USDT_LOW_SELL_THRESHOLD_USDT`), active positions are sold to recycle USDT instead of buying that cycle.
 - Market IOC buys with a 1% maximum slippage guard; skips pairs that are disabled, missing books, overly wide spreads (>100 bps), or below exchange minimums.
 
 ## Schedule
