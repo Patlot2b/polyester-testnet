@@ -1,17 +1,13 @@
 # Polyester Testnet Spot Trader
 
-Recurring Testnet spot trader with daily pair rotation. Testnet only, no withdrawals.
+Recurring Testnet spot trader trading all 18 pool pairs. Testnet only, no withdrawals.
 
 ## Strategy
 
-- Buys every 15 minutes on the day's active pair group; the group changes every 24 hours at 00:00 UTC (07:00 WIB), aligned with the daily faucet reset.
-- Volume target/maximum: about 60,000 USDT of total trade volume (buys + sells) per 24 hours — roughly 30,000 USDT of buys per day with sells recycling a similar amount. Each run pauses new buys if its pro-rata share of the daily volume maximum is reached (`MAX_DAILY_VOLUME_USDT`, default 60000).
-- Rotation groups (anchor: group 0 active on 2026-12-13, then advancing one group per UTC day):
-  - Group 0: BTC, SOL, HYPE, BONK, BNB, ETH (all `-USDT`)
-  - Group 1: DOGE, XRP, LTC, ZEC, AVAX, ARB
-  - Group 2: BCH, ETC, POL, TRX, WLD, SHIB
-- All 18 pool pairs are monitored for the sell target every day: when a token's available position value reaches 300 USDT, the bot market-sells the available balance. Rotated-out pairs are checked every 5 minutes so positions are not stranded.
-- Buy budgets per cycle: BTC 45, SOL 30, HYPE 75, BONK 60, BNB 45, ETH 63 USDT; other pool pairs 51 USDT (`ROTATION_QUOTE_PER_TRADE`). At 96 cycles per day that is about 30,528 USDT/day of buys for group 0 and 29,376 USDT/day for groups 1–2, before skips, fees, and downtime.
+- Buys every 15 minutes on **all 18 USDT pool pairs** every cycle (no daily rotation): BTC, SOL, HYPE, BONK, BNB, ETH, DOGE, XRP, LTC, ZEC, AVAX, ARB, BCH, ETC, POL, TRX, WLD, SHIB.
+- Buy budget: 17 USDT per pair per cycle (`ROTATION_QUOTE_PER_TRADE`), 306 USDT per cycle in total. At 96 cycles per day that is about 29,376 USDT/day of buys before skips, fees, and downtime.
+- Volume target/maximum: about 60,000 USDT of total trade volume (buys + sells) per 24 hours, with sells recycling a similar amount to buys. Each run pauses new buys if its pro-rata share of the daily volume maximum is reached (`MAX_DAILY_VOLUME_USDT`, default 60000).
+- Sell target: when a token's available position value reaches 150 USDT, the bot market-sells the available balance. Maximum locked position value is 18 x 150 = 2,700 USDT, within the account balance.
 - Market IOC buys with a 1% maximum slippage guard; skips pairs that are disabled, missing books, overly wide spreads (>100 bps), or below exchange minimums.
 
 ## Schedule

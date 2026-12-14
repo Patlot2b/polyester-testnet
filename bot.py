@@ -1,15 +1,15 @@
-"""Recurring Polyester testnet trader with daily pair rotation.
+"""Recurring Polyester testnet trader trading all pool pairs.
 
-Buys every 15 minutes on the day's active pair group (the group changes
-every 24 hours at 00:00 UTC, aligned with the daily faucet reset) and
-liquidates any pool token whose position reaches $300 USDT. All pool
-pairs are monitored for the sell target every day, so a position built
-up on one day is still sold after its pair rotates out.
+Buys every 15 minutes on all 18 USDT pool pairs and liquidates any
+token whose position reaches $150 USDT. The lower sell target keeps
+the maximum locked position value (18 x $150 = $2,700) within the
+account balance while sells recycle USDT for further buys.
 
 Sizing targets roughly $60,000 of total trade volume (buys + sells) per
-24 hours: about $30,000 of buys per day across the six active pairs,
-with sells recycling a similar amount. A pro-rata cap per run window
-pauses new buys if this run's volume would exceed the daily maximum.
+24 hours: 18 pairs x $17 per cycle x 96 cycles is about $29,400 of
+buys per day, with sells recycling a similar amount. A pro-rata cap
+per run window pauses new buys if this run's volume would exceed the
+daily maximum.
 """
 import asyncio
 import os
@@ -20,8 +20,8 @@ from decimal import Decimal, ROUND_FLOOR
 from polyester import AsyncPolyester, POLYESTER_TESTNET_ENVIRONMENT
 from polyester.models import OrderId
 
-# Three groups of six USDT pairs, rotated daily. Group 0 was the active
-# set on the anchor date; each following UTC day advances one group.
+# All 18 USDT pool pairs trade every cycle (formerly three daily
+# rotation groups of six; the grouping is kept only as the pool list).
 ROTATION_GROUPS = [
     ["BTC-USDT", "SOL-USDT", "HYPE-USDT", "BONK-USDT", "BNB-USDT", "ETH-USDT"],
     ["DOGE-USDT", "XRP-USDT", "LTC-USDT", "ZEC-USDT", "AVAX-USDT", "ARB-USDT"],
@@ -32,22 +32,21 @@ SYMBOLS = [symbol for group in ROTATION_GROUPS for symbol in group]
 
 
 def active_group_index(today=None):
-    today = today or datetime.now(timezone.utc).date()
-    return (today - ROTATION_ANCHOR).days % len(ROTATION_GROUPS)
+    return "all"
 
 
 def active_symbols(today=None):
-    return ROTATION_GROUPS[active_group_index(today)]
+    return SYMBOLS
 
 
-QUOTE_PER_TRADE = Decimal(os.getenv("ROTATION_QUOTE_PER_TRADE", "51"))
+QUOTE_PER_TRADE = Decimal(os.getenv("ROTATION_QUOTE_PER_TRADE", "17"))
 PAIR_BUDGETS = {
-    "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "45")),
-    "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "30")),
-    "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "75")),
-    "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "60")),
-    "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "45")),
-    "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "63")),
+    "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "17")),
+    "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "17")),
+    "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "17")),
+    "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "17")),
+    "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "17")),
+    "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "17")),
 }
 BUY_INTERVAL_SECONDS = int(os.getenv("BUY_INTERVAL_SECONDS", "900"))
 RUN_WINDOW_SECONDS = int(os.getenv("RUN_WINDOW_SECONDS", "19800"))
@@ -68,8 +67,8 @@ def record_volume(notional_usdt, label):
         flush=True,
     )
     return _run_volume_usdt
-SELL_TARGET_USDT = Decimal(os.getenv("SELL_TARGET_USDT", "300"))
-MONITOR_INTERVAL_SECONDS = int(os.getenv("MONITOR_INTERVAL_SECONDS", "30"))
+SELL_TARGET_USDT = Decimal(os.getenv("SELL_TARGET_USDT", "150"))
+MONITOR_INTERVAL_SECONDS = int(os.getenv("MONITOR_INTERVAL_SECONDS", "60"))
 MAX_SPREAD_BPS = Decimal(os.getenv("MAX_SPREAD_BPS", "100"))
 MAX_SLIPPAGE_BPS = int(os.getenv("MAX_SLIPPAGE_BPS", "100"))
 
