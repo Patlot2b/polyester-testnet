@@ -21,19 +21,19 @@ jobs:
           cache: pip
       - name: Install Polyester SDK
         run: pip install -r requirements.txt
-      - name: Buy every 15 minutes on all 18 pairs, sell at 150 USDT, max 60000 USDT volume per 24h
+      - name: Buy every 15 minutes on all 18 pairs, sell at 150 USDT, max 320000 USDT volume per 24h
         env:
           POLYESTER_API_KEY_ID: ${{ secrets.POLYESTER_API_KEY_ID }}
           POLYESTER_API_PRIVATE_KEY: ${{ secrets.POLYESTER_API_PRIVATE_KEY }}
           POLYESTER_SUBACCOUNT_ID: ${{ secrets.POLYESTER_SUBACCOUNT_ID }}
-          ROTATION_QUOTE_PER_TRADE: "17"
-          MAX_DAILY_VOLUME_USDT: "60000"
-          BTC_QUOTE_PER_TRADE: "17"
-          SOL_QUOTE_PER_TRADE: "17"
-          HYPE_QUOTE_PER_TRADE: "17"
-          BONK_QUOTE_PER_TRADE: "17"
-          BNB_QUOTE_PER_TRADE: "17"
-          ETH_QUOTE_PER_TRADE: "17"
+          ROTATION_QUOTE_PER_TRADE: "50"
+          MAX_DAILY_VOLUME_USDT: "320000"
+          BTC_QUOTE_PER_TRADE: "120"
+          SOL_QUOTE_PER_TRADE: "120"
+          HYPE_QUOTE_PER_TRADE: "100"
+          BONK_QUOTE_PER_TRADE: "50"
+          BNB_QUOTE_PER_TRADE: "120"
+          ETH_QUOTE_PER_TRADE: "120"
           BUY_INTERVAL_SECONDS: "900"
           SELL_TARGET_USDT: "150"
           MONITOR_INTERVAL_SECONDS: "60"
