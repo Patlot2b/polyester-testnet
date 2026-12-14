@@ -5,11 +5,11 @@ token whose position reaches $150 USDT. The lower sell target keeps
 the maximum locked position value (18 x $150 = $2,700) within the
 account balance while sells recycle USDT for further buys.
 
-Sizing targets roughly $60,000 of total trade volume (buys + sells) per
-24 hours: 18 pairs x $17 per cycle x 96 cycles is about $29,400 of
-buys per day, with sells recycling a similar amount. A pro-rata cap
-per run window pauses new buys if this run's volume would exceed the
-daily maximum.
+Buy budgets are tiered $50-$120 per pair (minimum $50), $1,655 per
+cycle in total. Sizing targets roughly $320,000 of total trade volume
+(buys + sells) per 24 hours: about $159,000 of buys per day, with
+sells recycling a similar amount. A pro-rata cap per run window
+pauses new buys if this run's volume would exceed the daily maximum.
 """
 import asyncio
 import os
@@ -39,18 +39,32 @@ def active_symbols(today=None):
     return SYMBOLS
 
 
-QUOTE_PER_TRADE = Decimal(os.getenv("ROTATION_QUOTE_PER_TRADE", "17"))
+QUOTE_PER_TRADE = Decimal(os.getenv("ROTATION_QUOTE_PER_TRADE", "50"))
+# Tiered per-pair buy budgets, minimum $50: majors $120, mid $100,
+# smaller $85, smallest $50. Total $1,655 per cycle.
 PAIR_BUDGETS = {
-    "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "17")),
-    "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "17")),
-    "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "17")),
-    "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "17")),
-    "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "17")),
-    "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "17")),
+    "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "120")),
+    "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "120")),
+    "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "120")),
+    "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "120")),
+    "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "100")),
+    "XRP-USDT": Decimal("100"),
+    "DOGE-USDT": Decimal("100"),
+    "AVAX-USDT": Decimal("100"),
+    "LTC-USDT": Decimal("100"),
+    "ARB-USDT": Decimal("100"),
+    "BCH-USDT": Decimal("85"),
+    "ETC-USDT": Decimal("85"),
+    "POL-USDT": Decimal("85"),
+    "TRX-USDT": Decimal("85"),
+    "ZEC-USDT": Decimal("85"),
+    "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "50")),
+    "WLD-USDT": Decimal("50"),
+    "SHIB-USDT": Decimal("50"),
 }
 BUY_INTERVAL_SECONDS = int(os.getenv("BUY_INTERVAL_SECONDS", "900"))
 RUN_WINDOW_SECONDS = int(os.getenv("RUN_WINDOW_SECONDS", "19800"))
-MAX_DAILY_VOLUME_USDT = Decimal(os.getenv("MAX_DAILY_VOLUME_USDT", "60000"))
+MAX_DAILY_VOLUME_USDT = Decimal(os.getenv("MAX_DAILY_VOLUME_USDT", "320000"))
 # Each run may use its pro-rata share of the daily volume maximum, so
 # back-to-back runs together stay within the 24-hour cap.
 RUN_VOLUME_CAP_USDT = MAX_DAILY_VOLUME_USDT * Decimal(RUN_WINDOW_SECONDS) / Decimal(86400)

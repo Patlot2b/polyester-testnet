@@ -5,8 +5,8 @@ Recurring Testnet spot trader trading all 18 pool pairs. Testnet only, no withdr
 ## Strategy
 
 - Buys every 15 minutes on **all 18 USDT pool pairs** every cycle (no daily rotation): BTC, SOL, HYPE, BONK, BNB, ETH, DOGE, XRP, LTC, ZEC, AVAX, ARB, BCH, ETC, POL, TRX, WLD, SHIB.
-- Buy budget: 17 USDT per pair per cycle (`ROTATION_QUOTE_PER_TRADE`), 306 USDT per cycle in total. At 96 cycles per day that is about 29,376 USDT/day of buys before skips, fees, and downtime.
-- Volume target/maximum: about 60,000 USDT of total trade volume (buys + sells) per 24 hours, with sells recycling a similar amount to buys. Each run pauses new buys if its pro-rata share of the daily volume maximum is reached (`MAX_DAILY_VOLUME_USDT`, default 60000).
+- Buy budgets tiered 50-120 USDT per pair per cycle (minimum 50): BTC/ETH/SOL/BNB 120, HYPE/XRP/DOGE/AVAX/LTC/ARB 100, BCH/ETC/POL/TRX/ZEC 85, BONK/WLD/SHIB 50. Total 1,655 USDT per cycle; at 96 cycles per day that is about 158,880 USDT/day of buys before skips, fees, and downtime.
+- Volume target/maximum: about 320,000 USDT of total trade volume (buys + sells) per 24 hours, with sells recycling a similar amount to buys. Each run pauses new buys if its pro-rata share of the daily volume maximum is reached (`MAX_DAILY_VOLUME_USDT`, default 320000).
 - Sell target: when a token's available position value reaches 150 USDT, the bot market-sells the available balance. Maximum locked position value is 18 x 150 = 2,700 USDT, within the account balance.
 - Market IOC buys with a 1% maximum slippage guard; skips pairs that are disabled, missing books, overly wide spreads (>100 bps), or below exchange minimums.
 
