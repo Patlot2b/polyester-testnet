@@ -11,7 +11,7 @@ backup, if the available USDT balance falls below one full buy cycle
 
 Buy budgets are $100-$150 per pair (minimum $100), except BTC at $500
 per buy, so $650-$1,050 per cycle depending on the group. Sizing
-targets roughly $120,000 of total trade volume (buys + sells) per
+targets roughly $500,000 of total trade volume (buys + sells) per
 24 hours: about $62,400-$100,800 of buys
 per day, with sells recycling a similar amount. A pro-rata cap per run
 window pauses new buys if this run's volume would exceed the daily
@@ -77,7 +77,7 @@ PAIR_BUDGETS = {
 PAIR_BUDGETS = {symbol: max(budget, MIN_BUY_USDT) for symbol, budget in PAIR_BUDGETS.items()}
 BUY_INTERVAL_SECONDS = int(os.getenv("BUY_INTERVAL_SECONDS", "300"))
 RUN_WINDOW_SECONDS = int(os.getenv("RUN_WINDOW_SECONDS", "19800"))
-MAX_DAILY_VOLUME_USDT = Decimal(os.getenv("MAX_DAILY_VOLUME_USDT", "120000"))
+MAX_DAILY_VOLUME_USDT = Decimal(os.getenv("MAX_DAILY_VOLUME_USDT", "500000"))
 # Each run may use its pro-rata share of the daily volume maximum, so
 # back-to-back runs together stay within the 24-hour cap.
 RUN_VOLUME_CAP_USDT = MAX_DAILY_VOLUME_USDT * Decimal(RUN_WINDOW_SECONDS) / Decimal(86400)

@@ -21,13 +21,13 @@ jobs:
           cache: pip
       - name: Install Polyester SDK
         run: pip install -r requirements.txt
-      - name: Buy every 5 minutes on the daily six pairs (BTC 500 USDT, others 100-150 USDT, min buy 100 USDT), sell BTC at 1500 USDT and others at 300 USDT or when USDT below one buy cycle, max 120000 USDT volume per 24h
+      - name: Buy every 5 minutes on the daily six pairs (BTC 500 USDT, others 100-150 USDT, min buy 100 USDT), sell BTC at 1500 USDT and others at 300 USDT or when USDT below one buy cycle, max 500000 USDT volume per 24h
         env:
           POLYESTER_API_KEY_ID: ${{ secrets.POLYESTER_API_KEY_ID }}
           POLYESTER_API_PRIVATE_KEY: ${{ secrets.POLYESTER_API_PRIVATE_KEY }}
           POLYESTER_SUBACCOUNT_ID: ${{ secrets.POLYESTER_SUBACCOUNT_ID }}
           ROTATION_QUOTE_PER_TRADE: "100"
-          MAX_DAILY_VOLUME_USDT: "120000"
+          MAX_DAILY_VOLUME_USDT: "500000"
           BTC_QUOTE_PER_TRADE: "500"
           SOL_QUOTE_PER_TRADE: "100"
           HYPE_QUOTE_PER_TRADE: "100"
