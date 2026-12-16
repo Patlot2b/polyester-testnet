@@ -4,7 +4,7 @@ Recurring Testnet spot trader with daily pair rotation. Testnet only, no withdra
 
 ## Strategy
 
-- Buys every 5 minutes on the day's **six active pairs**; the group changes every 24 hours at 00:00 UTC (07:00 WIB), aligned with the daily faucet reset.
+- Buys every 3 minutes on the day's **six active pairs**; the group changes every 24 hours at 00:00 UTC (07:00 WIB), aligned with the daily faucet reset.
 - Rotation groups (anchor: group 0 active on 2026-12-13, then advancing one group per UTC day):
   - Group 0: BTC, SOL, HYPE, BONK, BNB, ETH (all `-USDT`)
   - Group 1: DOGE, XRP, LTC, ZEC, AVAX, ARB
@@ -13,8 +13,8 @@ Recurring Testnet spot trader with daily pair rotation. Testnet only, no withdra
   - Group 0: BTC 500, ETH 150, SOL 100, BNB 100, HYPE 100, BONK 100 (1,050/cycle)
   - Group 1: XRP 500, DOGE 100, AVAX 100, LTC 100, ARB 100, ZEC 100 (1,000/cycle)
   - Group 2: BCH 500, ETC 100, POL 100, TRX 100, WLD 100, SHIB 100 (1,000/cycle)
-  - At 288 cycles per day that is about 288,000-302,400 USDT/day of buys before skips, fees, and downtime (the 500,000 USDT/day volume cap pauses buys once a run's pro-rata share is used).
-- Volume target/maximum: about 500,000 USDT of total trade volume (buys + sells) per 24 hours, with sells recycling a similar amount to buys. Each run pauses new buys if its pro-rata share of the daily volume maximum is reached (`MAX_DAILY_VOLUME_USDT`, default 500000).
+  - At 480 cycles per day that is about 480,000-504,000 USDT/day of buys before skips, fees, and downtime (the 1,000,000 USDT/day volume cap pauses buys once a run's pro-rata share is used).
+- Volume target/maximum: about 1,000,000 USDT of total trade volume (buys + sells) per 24 hours, with sells recycling a similar amount to buys. Each run pauses new buys if its pro-rata share of the daily volume maximum is reached (`MAX_DAILY_VOLUME_USDT`, default 1000000).
 - Sell target: when a token's available position value reaches 300 USDT (**lead pair BTC/XRP/BCH: 1,500 USDT**), the bot market-sells the available balance. All 18 pool pairs are monitored every day, so positions are not stranded after rotation.
 - USDT-low backup: if the available USDT balance falls below one full buy cycle (1,050 USDT, `USDT_LOW_SELL_THRESHOLD_USDT`), active positions are sold to recycle USDT instead of buying that cycle.
 - Market IOC buys with a 1% maximum slippage guard; skips pairs that are disabled, missing books, overly wide spreads (>100 bps), or below exchange minimums.

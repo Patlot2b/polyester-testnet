@@ -1,6 +1,6 @@
 """Recurring Polyester testnet trader with daily pair rotation.
 
-Buys every 5 minutes on the day's six active pairs (the group changes
+Buys every 3 minutes on the day's six active pairs (the group changes
 every 24 hours at 00:00 UTC, aligned with the daily faucet reset) and
 liquidates any pool token whose position reaches $300 USDT
 (lead pair BTC/XRP/BCH: $1,500 USDT). All 18
@@ -11,8 +11,8 @@ backup, if the available USDT balance falls below one full buy cycle
 
 Buy budgets are $100-$150 per pair (minimum $100), except each group's
 lead pair (BTC/XRP/BCH) at $500 per buy, so $1,000-$1,050 per cycle.
-Sizing targets roughly $500,000 of total trade volume (buys + sells)
-per 24 hours: about $288,000-$302,400 of buys
+Sizing targets roughly $1,000,000 of total trade volume (buys + sells)
+per 24 hours: about $480,000-$504,000 of buys
 per day, with sells recycling a similar amount. A pro-rata cap per run
 window pauses new buys if this run's volume would exceed the daily
 maximum.
@@ -75,9 +75,9 @@ PAIR_BUDGETS = {
 }
 # Enforce the $100 minimum buy even if an env override is lower.
 PAIR_BUDGETS = {symbol: max(budget, MIN_BUY_USDT) for symbol, budget in PAIR_BUDGETS.items()}
-BUY_INTERVAL_SECONDS = int(os.getenv("BUY_INTERVAL_SECONDS", "300"))
+BUY_INTERVAL_SECONDS = int(os.getenv("BUY_INTERVAL_SECONDS", "180"))
 RUN_WINDOW_SECONDS = int(os.getenv("RUN_WINDOW_SECONDS", "19800"))
-MAX_DAILY_VOLUME_USDT = Decimal(os.getenv("MAX_DAILY_VOLUME_USDT", "500000"))
+MAX_DAILY_VOLUME_USDT = Decimal(os.getenv("MAX_DAILY_VOLUME_USDT", "1000000"))
 # Each run may use its pro-rata share of the daily volume maximum, so
 # back-to-back runs together stay within the 24-hour cap.
 RUN_VOLUME_CAP_USDT = MAX_DAILY_VOLUME_USDT * Decimal(RUN_WINDOW_SECONDS) / Decimal(86400)
