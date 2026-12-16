@@ -6,11 +6,12 @@ liquidates any pool token whose position reaches $300 USDT. All 18
 pool pairs are monitored for the sell target every day, so a position
 built up on one day is still sold after its pair rotates out. As a
 backup, if the available USDT balance falls below one full buy cycle
-($600), active positions are sold to recycle USDT instead of buying.
+($700), active positions are sold to recycle USDT instead of buying.
 
-Buy budgets are tiered $50-$150 per pair (minimum $50, maximum $150),
-$600 per cycle for each group. Sizing targets roughly $120,000 of
-total trade volume (buys + sells) per 24 hours: about $57,600 of buys
+Buy budgets are tiered $100-$150 per pair (minimum $100, maximum $150),
+$650-$700 per cycle depending on the group. Sizing targets roughly
+$120,000 of total trade volume (buys + sells) per 24 hours: about
+$62,400-$67,200 of buys
 per day, with sells recycling a similar amount. A pro-rata cap per run
 window pauses new buys if this run's volume would exceed the daily
 maximum.
@@ -44,32 +45,35 @@ def active_symbols(today=None):
     return ROTATION_GROUPS[active_group_index(today)]
 
 
-QUOTE_PER_TRADE = Decimal(os.getenv("ROTATION_QUOTE_PER_TRADE", "50"))
-# Tiered per-pair buy budgets, minimum $50, maximum $150. Each daily
-# group of six totals $600 per cycle.
+MIN_BUY_USDT = Decimal("100")
+QUOTE_PER_TRADE = max(Decimal(os.getenv("ROTATION_QUOTE_PER_TRADE", "100")), MIN_BUY_USDT)
+# Tiered per-pair buy budgets, minimum $100, maximum $150. Each daily
+# group of six totals $650-$700 per cycle.
 PAIR_BUDGETS = {
     # Group 0
     "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "150")),
     "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "150")),
     "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "100")),
     "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "100")),
-    "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "50")),
-    "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "50")),
+    "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "100")),
+    "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "100")),
     # Group 1
     "XRP-USDT": Decimal("150"),
     "DOGE-USDT": Decimal("100"),
     "AVAX-USDT": Decimal("100"),
     "LTC-USDT": Decimal("100"),
     "ARB-USDT": Decimal("100"),
-    "ZEC-USDT": Decimal("50"),
+    "ZEC-USDT": Decimal("100"),
     # Group 2
     "BCH-USDT": Decimal("150"),
     "ETC-USDT": Decimal("100"),
     "POL-USDT": Decimal("100"),
     "TRX-USDT": Decimal("100"),
     "WLD-USDT": Decimal("100"),
-    "SHIB-USDT": Decimal("50"),
+    "SHIB-USDT": Decimal("100"),
 }
+# Enforce the $100 minimum buy even if an env override is lower.
+PAIR_BUDGETS = {symbol: max(budget, MIN_BUY_USDT) for symbol, budget in PAIR_BUDGETS.items()}
 BUY_INTERVAL_SECONDS = int(os.getenv("BUY_INTERVAL_SECONDS", "900"))
 RUN_WINDOW_SECONDS = int(os.getenv("RUN_WINDOW_SECONDS", "19800"))
 MAX_DAILY_VOLUME_USDT = Decimal(os.getenv("MAX_DAILY_VOLUME_USDT", "120000"))
@@ -91,8 +95,8 @@ def record_volume(notional_usdt, label):
     return _run_volume_usdt
 SELL_TARGET_USDT = Decimal(os.getenv("SELL_TARGET_USDT", "300"))
 # Sell to recycle USDT when the available USDT balance cannot cover
-# one full buy cycle of the six active pairs ($600 in total).
-USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT", "600"))
+# one full buy cycle of the six active pairs ($650-$700 in total).
+USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT", "700"))
 
 
 def should_sell_for_usdt(usdt_available, threshold=USDT_LOW_SELL_THRESHOLD_USDT):

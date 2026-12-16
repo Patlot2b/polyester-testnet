@@ -9,14 +9,14 @@ Recurring Testnet spot trader with daily pair rotation. Testnet only, no withdra
   - Group 0: BTC, SOL, HYPE, BONK, BNB, ETH (all `-USDT`)
   - Group 1: DOGE, XRP, LTC, ZEC, AVAX, ARB
   - Group 2: BCH, ETC, POL, TRX, WLD, SHIB
-- Buy budgets tiered **50-150 USDT per pair** (minimum 50, maximum 150), 600 USDT per cycle for each group:
-  - Group 0: BTC 150, ETH 150, SOL 100, BNB 100, HYPE 50, BONK 50
-  - Group 1: XRP 150, DOGE 100, AVAX 100, LTC 100, ARB 100, ZEC 50
-  - Group 2: BCH 150, ETC 100, POL 100, TRX 100, WLD 100, SHIB 50
-  - At 96 cycles per day that is about 57,600 USDT/day of buys before skips, fees, and downtime.
+- Buy budgets tiered **100-150 USDT per pair** (minimum 100, maximum 150), 650-700 USDT per cycle depending on the group:
+  - Group 0: BTC 150, ETH 150, SOL 100, BNB 100, HYPE 100, BONK 100 (700/cycle)
+  - Group 1: XRP 150, DOGE 100, AVAX 100, LTC 100, ARB 100, ZEC 100 (650/cycle)
+  - Group 2: BCH 150, ETC 100, POL 100, TRX 100, WLD 100, SHIB 100 (650/cycle)
+  - At 96 cycles per day that is about 62,400-67,200 USDT/day of buys before skips, fees, and downtime.
 - Volume target/maximum: about 120,000 USDT of total trade volume (buys + sells) per 24 hours, with sells recycling a similar amount to buys. Each run pauses new buys if its pro-rata share of the daily volume maximum is reached (`MAX_DAILY_VOLUME_USDT`, default 120000).
 - Sell target: when a token's available position value reaches 300 USDT, the bot market-sells the available balance. All 18 pool pairs are monitored every day, so positions are not stranded after rotation.
-- USDT-low backup: if the available USDT balance falls below one full buy cycle (600 USDT, `USDT_LOW_SELL_THRESHOLD_USDT`), active positions are sold to recycle USDT instead of buying that cycle.
+- USDT-low backup: if the available USDT balance falls below one full buy cycle (700 USDT, `USDT_LOW_SELL_THRESHOLD_USDT`), active positions are sold to recycle USDT instead of buying that cycle.
 - Market IOC buys with a 1% maximum slippage guard; skips pairs that are disabled, missing books, overly wide spreads (>100 bps), or below exchange minimums.
 
 ## Schedule
