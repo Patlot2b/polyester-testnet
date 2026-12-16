@@ -2,16 +2,17 @@
 
 Buys every 15 minutes on the day's six active pairs (the group changes
 every 24 hours at 00:00 UTC, aligned with the daily faucet reset) and
-liquidates any pool token whose position reaches $300 USDT. All 18
+liquidates any pool token whose position reaches $300 USDT
+(BTC: $1,500 USDT). All 18
 pool pairs are monitored for the sell target every day, so a position
 built up on one day is still sold after its pair rotates out. As a
 backup, if the available USDT balance falls below one full buy cycle
-($700), active positions are sold to recycle USDT instead of buying.
+($1,050), active positions are sold to recycle USDT instead of buying.
 
-Buy budgets are tiered $100-$150 per pair (minimum $100, maximum $150),
-$650-$700 per cycle depending on the group. Sizing targets roughly
-$120,000 of total trade volume (buys + sells) per 24 hours: about
-$62,400-$67,200 of buys
+Buy budgets are $100-$150 per pair (minimum $100), except BTC at $500
+per buy, so $650-$1,050 per cycle depending on the group. Sizing
+targets roughly $120,000 of total trade volume (buys + sells) per
+24 hours: about $62,400-$100,800 of buys
 per day, with sells recycling a similar amount. A pro-rata cap per run
 window pauses new buys if this run's volume would exceed the daily
 maximum.
@@ -47,11 +48,11 @@ def active_symbols(today=None):
 
 MIN_BUY_USDT = Decimal("100")
 QUOTE_PER_TRADE = max(Decimal(os.getenv("ROTATION_QUOTE_PER_TRADE", "100")), MIN_BUY_USDT)
-# Tiered per-pair buy budgets, minimum $100, maximum $150. Each daily
-# group of six totals $650-$700 per cycle.
+# Per-pair buy budgets, minimum $100; BTC is $500. Each daily group
+# of six totals $650-$1,050 per cycle.
 PAIR_BUDGETS = {
     # Group 0
-    "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "150")),
+    "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "500")),
     "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "150")),
     "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "100")),
     "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "100")),
@@ -94,9 +95,17 @@ def record_volume(notional_usdt, label):
     )
     return _run_volume_usdt
 SELL_TARGET_USDT = Decimal(os.getenv("SELL_TARGET_USDT", "300"))
+# Per-pair sell targets overriding the default; BTC sells at $1,500.
+PAIR_SELL_TARGETS = {
+    "BTC-USDT": Decimal(os.getenv("BTC_SELL_TARGET_USDT", "1500")),
+}
+
+
+def sell_target_for(symbol):
+    return PAIR_SELL_TARGETS.get(symbol, SELL_TARGET_USDT)
 # Sell to recycle USDT when the available USDT balance cannot cover
-# one full buy cycle of the six active pairs ($650-$700 in total).
-USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT", "700"))
+# one full buy cycle of the six active pairs ($650-$1,050 in total).
+USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT", "1050"))
 
 
 def should_sell_for_usdt(usdt_available, threshold=USDT_LOW_SELL_THRESHOLD_USDT):
@@ -273,8 +282,9 @@ async def run_symbol(client, symbol, pair, config_assets, stop_at, usdt_asset_id
             if book.available and book.bids:
                 bid = book.bids[0].price.as_decimal()
                 value = available * bid
-                print(f"POSITION_VALUE {symbol} available_qty={available} bid={bid} value_usdt={value:.4f} target_usdt={SELL_TARGET_USDT}", flush=True)
-                if value >= SELL_TARGET_USDT:
+                target = sell_target_for(symbol)
+                print(f"POSITION_VALUE {symbol} available_qty={available} bid={bid} value_usdt={value:.4f} target_usdt={target}", flush=True)
+                if value >= target:
                     print(f"SELL_TARGET_REACHED {symbol} value_usdt={value:.4f}; liquidating available balance", flush=True)
                     await sell_all(client, symbol, pair, asset_id)
         except Exception as exc:
@@ -311,7 +321,7 @@ async def main():
         usdt_asset_id = int(usdt_meta["ledgerId"]) if usdt_meta else None
         if usdt_asset_id is None:
             print("USDT_ASSET_NOT_FOUND: USDT-low sell backup disabled", flush=True)
-        print(f"BOT_START pool={','.join(SYMBOLS)} active_group={active_group_index()} active_symbols={','.join(active_symbols())} buy_interval_seconds={BUY_INTERVAL_SECONDS} sell_target_usdt={SELL_TARGET_USDT} usdt_low_sell_threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT} run_window_seconds={RUN_WINDOW_SECONDS}", flush=True)
+        print(f"BOT_START pool={','.join(SYMBOLS)} active_group={active_group_index()} active_symbols={','.join(active_symbols())} buy_interval_seconds={BUY_INTERVAL_SECONDS} sell_target_usdt={SELL_TARGET_USDT} btc_sell_target_usdt={sell_target_for('BTC-USDT')} btc_buy_usdt={PAIR_BUDGETS.get('BTC-USDT')} usdt_low_sell_threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT} run_window_seconds={RUN_WINDOW_SECONDS}", flush=True)
         await asyncio.gather(*(run_symbol(client, symbol, pairs.get(symbol), assets, stop_at, usdt_asset_id) for symbol in SYMBOLS))
         print("RUN_WINDOW_FINISHED", flush=True)
 
