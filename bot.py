@@ -1,6 +1,6 @@
 """Recurring Polyester testnet trader with daily pair rotation.
 
-Buys every 15 minutes on the day's six active pairs (the group changes
+Buys every 5 minutes on the day's six active pairs (the group changes
 every 24 hours at 00:00 UTC, aligned with the daily faucet reset) and
 liquidates any pool token whose position reaches $300 USDT
 (BTC: $1,500 USDT). All 18
@@ -75,7 +75,7 @@ PAIR_BUDGETS = {
 }
 # Enforce the $100 minimum buy even if an env override is lower.
 PAIR_BUDGETS = {symbol: max(budget, MIN_BUY_USDT) for symbol, budget in PAIR_BUDGETS.items()}
-BUY_INTERVAL_SECONDS = int(os.getenv("BUY_INTERVAL_SECONDS", "900"))
+BUY_INTERVAL_SECONDS = int(os.getenv("BUY_INTERVAL_SECONDS", "300"))
 RUN_WINDOW_SECONDS = int(os.getenv("RUN_WINDOW_SECONDS", "19800"))
 MAX_DAILY_VOLUME_USDT = Decimal(os.getenv("MAX_DAILY_VOLUME_USDT", "120000"))
 # Each run may use its pro-rata share of the daily volume maximum, so
