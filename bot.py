@@ -3,16 +3,16 @@
 Buys every 5 minutes on the day's six active pairs (the group changes
 every 24 hours at 00:00 UTC, aligned with the daily faucet reset) and
 liquidates any pool token whose position reaches $300 USDT
-(BTC: $1,500 USDT). All 18
+(lead pair BTC/XRP/BCH: $1,500 USDT). All 18
 pool pairs are monitored for the sell target every day, so a position
 built up on one day is still sold after its pair rotates out. As a
 backup, if the available USDT balance falls below one full buy cycle
 ($1,050), active positions are sold to recycle USDT instead of buying.
 
-Buy budgets are $100-$150 per pair (minimum $100), except BTC at $500
-per buy, so $650-$1,050 per cycle depending on the group. Sizing
-targets roughly $500,000 of total trade volume (buys + sells) per
-24 hours: about $62,400-$100,800 of buys
+Buy budgets are $100-$150 per pair (minimum $100), except each group's
+lead pair (BTC/XRP/BCH) at $500 per buy, so $1,000-$1,050 per cycle.
+Sizing targets roughly $500,000 of total trade volume (buys + sells)
+per 24 hours: about $288,000-$302,400 of buys
 per day, with sells recycling a similar amount. A pro-rata cap per run
 window pauses new buys if this run's volume would exceed the daily
 maximum.
@@ -48,8 +48,8 @@ def active_symbols(today=None):
 
 MIN_BUY_USDT = Decimal("100")
 QUOTE_PER_TRADE = max(Decimal(os.getenv("ROTATION_QUOTE_PER_TRADE", "100")), MIN_BUY_USDT)
-# Per-pair buy budgets, minimum $100; BTC is $500. Each daily group
-# of six totals $650-$1,050 per cycle.
+# Per-pair buy budgets, minimum $100; each group's lead pair
+# (BTC/XRP/BCH) is $500. Each group totals $1,000-$1,050 per cycle.
 PAIR_BUDGETS = {
     # Group 0
     "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "500")),
@@ -59,14 +59,14 @@ PAIR_BUDGETS = {
     "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "100")),
     "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "100")),
     # Group 1
-    "XRP-USDT": Decimal("150"),
+    "XRP-USDT": Decimal(os.getenv("XRP_QUOTE_PER_TRADE", "500")),
     "DOGE-USDT": Decimal("100"),
     "AVAX-USDT": Decimal("100"),
     "LTC-USDT": Decimal("100"),
     "ARB-USDT": Decimal("100"),
     "ZEC-USDT": Decimal("100"),
     # Group 2
-    "BCH-USDT": Decimal("150"),
+    "BCH-USDT": Decimal(os.getenv("BCH_QUOTE_PER_TRADE", "500")),
     "ETC-USDT": Decimal("100"),
     "POL-USDT": Decimal("100"),
     "TRX-USDT": Decimal("100"),
@@ -95,16 +95,19 @@ def record_volume(notional_usdt, label):
     )
     return _run_volume_usdt
 SELL_TARGET_USDT = Decimal(os.getenv("SELL_TARGET_USDT", "300"))
-# Per-pair sell targets overriding the default; BTC sells at $1,500.
+# Per-pair sell targets overriding the default; each group's lead
+# pair (BTC/XRP/BCH, $500 buy) sells at $1,500.
 PAIR_SELL_TARGETS = {
     "BTC-USDT": Decimal(os.getenv("BTC_SELL_TARGET_USDT", "1500")),
+    "XRP-USDT": Decimal(os.getenv("XRP_SELL_TARGET_USDT", "1500")),
+    "BCH-USDT": Decimal(os.getenv("BCH_SELL_TARGET_USDT", "1500")),
 }
 
 
 def sell_target_for(symbol):
     return PAIR_SELL_TARGETS.get(symbol, SELL_TARGET_USDT)
 # Sell to recycle USDT when the available USDT balance cannot cover
-# one full buy cycle of the six active pairs ($650-$1,050 in total).
+# one full buy cycle of the six active pairs ($1,000-$1,050 in total).
 USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT", "1050"))
 
 
