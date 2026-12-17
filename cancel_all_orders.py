@@ -31,6 +31,11 @@ async def main():
         await retry("catalogs", client.wait_for_catalogs)
         result = await retry("cancel_all", lambda: client.orders.cancel_all())
         print(f"CANCEL_ALL_RESULT {result}", flush=True)
+        try:
+            stop = await retry("stop_all_trading", lambda: client.orders.stop_all_trading())
+            print(f"STOP_ALL_RESULT {stop}", flush=True)
+        except Exception as exc:
+            print(f"STOP_ALL_FAILED {type(exc).__name__}: {exc}", flush=True)
         await asyncio.sleep(5)
         open_orders = await retry("open_orders", lambda: client.orders.list_open(limit=200))
         print(f"OPEN_ORDERS_AFTER {len(getattr(open_orders, 'orders', open_orders))}", flush=True)
