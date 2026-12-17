@@ -288,6 +288,13 @@ async def run_symbol(client, symbol, pair, config_assets, stop_at, usdt_asset_id
             was_active = is_active
             if is_active:
                 next_buy = now
+        pair_status = (pair or {}).get("status")
+        if pair_status not in (None, "PAIR_STATUS_ENABLED"):
+            if was_active != f"disabled:{pair_status}":
+                print(f"PAIR_DISABLED {symbol} status={pair_status}; skipping cycles while not enabled", flush=True)
+                was_active = f"disabled:{pair_status}"
+            await asyncio.sleep(min(MONITOR_INTERVAL_SECONDS, max(1, stop_at - asyncio.get_running_loop().time())))
+            continue
         if is_active and now >= next_buy:
             print(f"BUY_CYCLE {symbol} interval_seconds={BUY_INTERVAL_SECONDS}", flush=True)
             usdt_available = None
