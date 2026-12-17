@@ -3,7 +3,9 @@
 Buys every 3 minutes on all 18 pool pairs. Positions are NOT sold on a
 price/value target: they are sold only once the available USDT balance
 falls below one full all-pair buy cycle ($2,140), i.e. after the USDT
-is spent, so the sale recycles USDT for the next buy rounds.
+is spent, so the sale recycles USDT for the next buy rounds. If USDT
+is below that threshold but a pair holds nothing sellable (capital
+drifted below $2,140), it buys instead of selling nothing forever.
 
 Buy budgets vary per pair with a $30 minimum (not $30 everywhere):
 lead pairs BTC/XRP/BCH $500, ETH $100, SOL/BNB/DOGE/LTC/AVAX/ETC $50,
@@ -98,6 +100,21 @@ USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT",
 
 def should_sell_for_usdt(usdt_available, threshold=USDT_LOW_SELL_THRESHOLD_USDT):
     return usdt_available is not None and threshold > 0 and usdt_available < threshold
+
+
+def cycle_action(usdt_available, has_sellable_position, threshold=USDT_LOW_SELL_THRESHOLD_USDT):
+    """Decide this cycle's action: "sell" or "buy".
+
+    Sell only when USDT is spent (below one full buy cycle) AND this
+    pair actually holds a sellable position. If USDT is below the
+    threshold but there is nothing to sell (e.g. total capital has
+    drifted below the $2,140 threshold over weeks of spread/fees),
+    buy instead -- otherwise the bot would choose "sell" forever with
+    nothing to sell and never trade again.
+    """
+    if should_sell_for_usdt(usdt_available, threshold) and has_sellable_position:
+        return "sell"
+    return "buy"
 MONITOR_INTERVAL_SECONDS = int(os.getenv("MONITOR_INTERVAL_SECONDS", "30"))
 MAX_SPREAD_BPS = Decimal(os.getenv("MAX_SPREAD_BPS", "100"))
 MAX_SLIPPAGE_BPS = int(os.getenv("MAX_SLIPPAGE_BPS", "100"))
@@ -127,6 +144,34 @@ async def get_available_qty(client, base_asset_id):
     if balance is None:
         return Decimal("0")
     return Decimal(int(balance.available or "0")) / (Decimal(10) ** 18)
+
+
+async def has_sellable_position(client, symbol, pair, base_asset_id):
+    """True if the available balance can actually be market-sold.
+
+    Mirrors sell_all's minimum checks (step size, min qty, min
+    notional). On any read error, return True so the caller keeps the
+    conservative sell path and sell_all reports the problem.
+    """
+    try:
+        available_qty = await get_available_qty(client, base_asset_id)
+        if available_qty <= 0:
+            return False
+        step = dec(pair["stepSize"])
+        tradable = (available_qty / step).to_integral_value(rounding=ROUND_FLOOR) * step
+        if tradable <= 0 or tradable < dec(pair.get("minQtyBase") or "0"):
+            return False
+        min_notional = dec(pair.get("minNotionalQuote") or "0")
+        if min_notional > 0:
+            book = await retry_read(f"sellable book {symbol}", lambda: client.orderbook.get(symbol=symbol, depth=1))
+            if not book.available or not book.bids:
+                return True
+            if tradable * book.bids[0].price.as_decimal() < min_notional:
+                return False
+        return True
+    except Exception as exc:
+        print(f"SELLABLE_CHECK_FAILED {symbol}: {type(exc).__name__}: {exc}; assuming sellable", flush=True)
+        return True
 
 
 async def buy_one(client, symbol, pair):
@@ -251,7 +296,10 @@ async def run_symbol(client, symbol, pair, config_assets, stop_at, usdt_asset_id
                     usdt_available = await get_available_qty(client, usdt_asset_id)
                 except Exception as exc:
                     print(f"USDT_CHECK_FAILED {symbol}: {type(exc).__name__}: {exc}; proceeding with buy", flush=True)
+            sellable = True
             if should_sell_for_usdt(usdt_available):
+                sellable = await has_sellable_position(client, symbol, pair, asset_id)
+            if cycle_action(usdt_available, sellable) == "sell":
                 budget = PAIR_BUDGETS.get(symbol, QUOTE_PER_TRADE)
                 print(f"USDT_LOW_SELL {symbol} usdt_available={usdt_available:.2f} threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT} budget_usdt={budget}; selling position to recycle USDT instead of buying", flush=True)
                 try:
@@ -259,6 +307,8 @@ async def run_symbol(client, symbol, pair, config_assets, stop_at, usdt_asset_id
                 except Exception as exc:
                     print(f"USDT_LOW_SELL_FAILED {symbol}: {type(exc).__name__}: {exc}", flush=True)
             else:
+                if should_sell_for_usdt(usdt_available) and not sellable:
+                    print(f"USDT_LOW_NO_POSITION_BUY {symbol} usdt_available={usdt_available:.2f} threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT}; nothing sellable, buying to keep capital rotating", flush=True)
                 try:
                     await buy_one(client, symbol, pair)
                 except Exception as exc:
