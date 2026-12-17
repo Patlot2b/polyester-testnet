@@ -19,9 +19,19 @@ async def main():
     subaccount = os.getenv("POLYESTER_SUBACCOUNT_ID")
     if subaccount:
         args["default_sub_account_id"] = subaccount
+    async def retry(label, operation, attempts=8):
+        for attempt in range(1, attempts + 1):
+            try:
+                return await operation()
+            except Exception as exc:
+                print(f"RETRY {label} attempt={attempt}/{attempts} error={type(exc).__name__}: {exc}", flush=True)
+                if attempt == attempts:
+                    raise
+                await asyncio.sleep(min(5 * attempt, 30))
+
     async with AsyncPolyester(**args) as client:
-        await client.wait_for_catalogs()
-        config = await client.market_data.get_spot_config()
+        await retry("catalogs", client.wait_for_catalogs)
+        config = await retry("spot_config", client.market_data.get_spot_config)
         assets = config.raw.get("assets", [])
         symbol_by_id = {}
         for a in assets:
@@ -31,7 +41,7 @@ async def main():
                 pass
         eth_pair = next((p for p in config.raw["pairs"] if p["symbol"] == "ETH-USDT"), None)
         print(f"ETH_PAIR_META {eth_pair}", flush=True)
-        snapshot = await client.balances.list()
+        snapshot = await retry("balances", client.balances.list)
         print(f"BALANCE_ENTRIES {len(snapshot.balances)}", flush=True)
         for b in snapshot.balances:
             fields = {}
