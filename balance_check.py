@@ -39,8 +39,8 @@ async def main():
                 symbol_by_id[int(a["ledgerId"])] = a.get("asset")
             except Exception:
                 pass
-        eth_pair = next((p for p in config.raw["pairs"] if p["symbol"] == "ETH-USDT"), None)
-        print(f"ETH_PAIR_META {eth_pair}", flush=True)
+        for pair in config.raw["pairs"]:
+            print(f"PAIR_STATUS {pair['symbol']} status={pair.get('status')}", flush=True)
         snapshot = await retry("balances", client.balances.list)
         print(f"BALANCE_ENTRIES {len(snapshot.balances)}", flush=True)
         for b in snapshot.balances:
