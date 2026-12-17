@@ -59,6 +59,15 @@ async def main():
                 print(f"OPEN_ORDER fields={fields}", flush=True)
         except Exception as exc:
             print(f"OPEN_ORDERS_FAILED {type(exc).__name__}: {exc}", flush=True)
+        for label, operation in [
+            ("triggers", lambda: client.triggers.list()),
+            ("vip_status", client.vip.get_vip_status),
+        ]:
+            try:
+                result = await retry(label, operation)
+                print(f"{label.upper()} {result}", flush=True)
+            except Exception as exc:
+                print(f"{label.upper()}_FAILED {type(exc).__name__}: {exc}", flush=True)
         snapshot = await retry("balances", client.balances.list)
         print(f"BALANCE_ENTRIES {len(snapshot.balances)}", flush=True)
         for b in snapshot.balances:
