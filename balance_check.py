@@ -41,6 +41,24 @@ async def main():
                 pass
         for pair in config.raw["pairs"]:
             print(f"PAIR_STATUS {pair['symbol']} status={pair.get('status')}", flush=True)
+        try:
+            open_orders = await retry("open_orders", lambda: client.orders.list_open(limit=200))
+            orders = getattr(open_orders, "orders", open_orders)
+            print(f"OPEN_ORDERS {len(orders)}", flush=True)
+            for o in orders:
+                fields = {}
+                for name in dir(o):
+                    if name.startswith("_"):
+                        continue
+                    try:
+                        value = getattr(o, name)
+                    except Exception:
+                        continue
+                    if not callable(value):
+                        fields[name] = value
+                print(f"OPEN_ORDER fields={fields}", flush=True)
+        except Exception as exc:
+            print(f"OPEN_ORDERS_FAILED {type(exc).__name__}: {exc}", flush=True)
         snapshot = await retry("balances", client.balances.list)
         print(f"BALANCE_ENTRIES {len(snapshot.balances)}", flush=True)
         for b in snapshot.balances:
