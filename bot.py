@@ -1,21 +1,15 @@
-"""Recurring Polyester testnet trader with daily pair rotation.
+"""Recurring Polyester testnet trader, all 18 pairs active.
 
-Buys every 3 minutes on the day's six active pairs (the group changes
-every 24 hours at 00:00 UTC, aligned with the daily faucet reset) and
-liquidates any pool token whose position reaches $300 USDT
-(lead pair BTC/XRP/BCH: $1,500 USDT). All 18
-pool pairs are monitored for the sell target every day, so a position
-built up on one day is still sold after its pair rotates out. As a
-backup, if the available USDT balance falls below one full buy cycle
-($1,050), active positions are sold to recycle USDT instead of buying.
+Buys every 3 minutes on all 18 pool pairs. Positions are NOT sold on a
+price/value target: they are sold only once the available USDT balance
+falls below one full all-pair buy cycle ($2,140), i.e. after the USDT
+is spent, so the sale recycles USDT for the next buy rounds.
 
-Buy budgets are $100-$150 per pair (minimum $100), except each group's
-lead pair (BTC/XRP/BCH) at $500 per buy, so $1,000-$1,050 per cycle.
-Sizing targets roughly $1,000,000 of total trade volume (buys + sells)
-per 24 hours: about $480,000-$504,000 of buys
-per day, with sells recycling a similar amount. A pro-rata cap per run
-window pauses new buys if this run's volume would exceed the daily
-maximum.
+Buy budgets vary per pair with a $30 minimum (not $30 everywhere):
+lead pairs BTC/XRP/BCH $500, ETH $100, SOL/BNB/DOGE/LTC/AVAX/ETC $50,
+and HYPE/BONK/ZEC/ARB/POL/TRX/WLD/SHIB $30, totalling $2,140 per
+cycle. A pro-rata cap per run window pauses new buys if this run's
+volume would exceed the $1,000,000 daily maximum.
 """
 import asyncio
 import os
@@ -43,37 +37,39 @@ def active_group_index(today=None):
 
 
 def active_symbols(today=None):
-    return ROTATION_GROUPS[active_group_index(today)]
+    # All 18 pairs trade every day (no daily rotation).
+    return SYMBOLS
 
 
-MIN_BUY_USDT = Decimal("100")
-QUOTE_PER_TRADE = max(Decimal(os.getenv("ROTATION_QUOTE_PER_TRADE", "100")), MIN_BUY_USDT)
-# Per-pair buy budgets, minimum $100; each group's lead pair
-# (BTC/XRP/BCH) is $500. Each group totals $1,000-$1,050 per cycle.
+MIN_BUY_USDT = Decimal("30")
+QUOTE_PER_TRADE = max(Decimal(os.getenv("ROTATION_QUOTE_PER_TRADE", "30")), MIN_BUY_USDT)
+# Per-pair buy budgets, minimum $30 but varied (not $30 everywhere):
+# lead pairs BTC/XRP/BCH $500, ETH $100, six pairs $50, eight pairs
+# $30. All 18 pairs together total $2,140 per buy cycle.
 PAIR_BUDGETS = {
     # Group 0
     "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "500")),
-    "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "150")),
-    "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "100")),
-    "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "100")),
-    "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "100")),
-    "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "100")),
+    "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "100")),
+    "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "50")),
+    "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "50")),
+    "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "30")),
+    "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "30")),
     # Group 1
     "XRP-USDT": Decimal(os.getenv("XRP_QUOTE_PER_TRADE", "500")),
-    "DOGE-USDT": Decimal("100"),
-    "AVAX-USDT": Decimal("100"),
-    "LTC-USDT": Decimal("100"),
-    "ARB-USDT": Decimal("100"),
-    "ZEC-USDT": Decimal("100"),
+    "DOGE-USDT": Decimal("50"),
+    "AVAX-USDT": Decimal("50"),
+    "LTC-USDT": Decimal("50"),
+    "ARB-USDT": Decimal("30"),
+    "ZEC-USDT": Decimal("30"),
     # Group 2
     "BCH-USDT": Decimal(os.getenv("BCH_QUOTE_PER_TRADE", "500")),
-    "ETC-USDT": Decimal("100"),
-    "POL-USDT": Decimal("100"),
-    "TRX-USDT": Decimal("100"),
-    "WLD-USDT": Decimal("100"),
-    "SHIB-USDT": Decimal("100"),
+    "ETC-USDT": Decimal("50"),
+    "POL-USDT": Decimal("30"),
+    "TRX-USDT": Decimal("30"),
+    "WLD-USDT": Decimal("30"),
+    "SHIB-USDT": Decimal("30"),
 }
-# Enforce the $100 minimum buy even if an env override is lower.
+# Enforce the $30 minimum buy even if an env override is lower.
 PAIR_BUDGETS = {symbol: max(budget, MIN_BUY_USDT) for symbol, budget in PAIR_BUDGETS.items()}
 BUY_INTERVAL_SECONDS = int(os.getenv("BUY_INTERVAL_SECONDS", "180"))
 RUN_WINDOW_SECONDS = int(os.getenv("RUN_WINDOW_SECONDS", "19800"))
@@ -94,21 +90,10 @@ def record_volume(notional_usdt, label):
         flush=True,
     )
     return _run_volume_usdt
-SELL_TARGET_USDT = Decimal(os.getenv("SELL_TARGET_USDT", "300"))
-# Per-pair sell targets overriding the default; each group's lead
-# pair (BTC/XRP/BCH, $500 buy) sells at $1,500.
-PAIR_SELL_TARGETS = {
-    "BTC-USDT": Decimal(os.getenv("BTC_SELL_TARGET_USDT", "1500")),
-    "XRP-USDT": Decimal(os.getenv("XRP_SELL_TARGET_USDT", "1500")),
-    "BCH-USDT": Decimal(os.getenv("BCH_SELL_TARGET_USDT", "1500")),
-}
-
-
-def sell_target_for(symbol):
-    return PAIR_SELL_TARGETS.get(symbol, SELL_TARGET_USDT)
-# Sell to recycle USDT when the available USDT balance cannot cover
-# one full buy cycle of the six active pairs ($1,000-$1,050 in total).
-USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT", "1050"))
+# No sell target: positions sell only after the USDT is spent, i.e.
+# when the available USDT balance cannot cover one full all-pair buy
+# cycle ($2,140 in total). The sale recycles USDT for the next rounds.
+USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT", "2140"))
 
 
 def should_sell_for_usdt(usdt_available, threshold=USDT_LOW_SELL_THRESHOLD_USDT):
@@ -285,16 +270,10 @@ async def run_symbol(client, symbol, pair, config_assets, stop_at, usdt_asset_id
             if book.available and book.bids:
                 bid = book.bids[0].price.as_decimal()
                 value = available * bid
-                target = sell_target_for(symbol)
-                print(f"POSITION_VALUE {symbol} available_qty={available} bid={bid} value_usdt={value:.4f} target_usdt={target}", flush=True)
-                if value >= target:
-                    print(f"SELL_TARGET_REACHED {symbol} value_usdt={value:.4f}; liquidating available balance", flush=True)
-                    await sell_all(client, symbol, pair, asset_id)
+                print(f"POSITION_VALUE {symbol} available_qty={available} bid={bid} value_usdt={value:.4f}", flush=True)
         except Exception as exc:
             print(f"MONITOR_FAILED {symbol}: {type(exc).__name__}: {exc}", flush=True)
-        # Active pairs are checked every monitor interval; rotated-out
-        # pairs only need periodic sell-target checks.
-        interval = MONITOR_INTERVAL_SECONDS if is_active else max(MONITOR_INTERVAL_SECONDS, 300)
+        interval = MONITOR_INTERVAL_SECONDS
         await asyncio.sleep(min(interval, max(1, stop_at - asyncio.get_running_loop().time())))
 
 
@@ -324,7 +303,7 @@ async def main():
         usdt_asset_id = int(usdt_meta["ledgerId"]) if usdt_meta else None
         if usdt_asset_id is None:
             print("USDT_ASSET_NOT_FOUND: USDT-low sell backup disabled", flush=True)
-        print(f"BOT_START pool={','.join(SYMBOLS)} active_group={active_group_index()} active_symbols={','.join(active_symbols())} buy_interval_seconds={BUY_INTERVAL_SECONDS} sell_target_usdt={SELL_TARGET_USDT} btc_sell_target_usdt={sell_target_for('BTC-USDT')} btc_buy_usdt={PAIR_BUDGETS.get('BTC-USDT')} usdt_low_sell_threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT} run_window_seconds={RUN_WINDOW_SECONDS}", flush=True)
+        print(f"BOT_START pool={','.join(SYMBOLS)} active_symbols={','.join(active_symbols())} buy_interval_seconds={BUY_INTERVAL_SECONDS} min_buy_usdt={MIN_BUY_USDT} cycle_total_usdt={sum(PAIR_BUDGETS.values())} sell_rule=when_usdt_below_cycle usdt_low_sell_threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT} run_window_seconds={RUN_WINDOW_SECONDS}", flush=True)
         await asyncio.gather(*(run_symbol(client, symbol, pairs.get(symbol), assets, stop_at, usdt_asset_id) for symbol in SYMBOLS))
         print("RUN_WINDOW_FINISHED", flush=True)
 
