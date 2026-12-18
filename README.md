@@ -4,10 +4,10 @@ Recurring Testnet spot trader, HYPE + BONK + SOL USDT pairs (since 2026-12-18, w
 
 ## Strategy
 
-- Buys every 1 minute on **HYPE-USDT, BONK-USDT and SOL-USDT only**; other pairs are monitor-only.
-- Buy budget **500 USDT per pair**; 1,500 USDT per cycle.
-- No sell target: positions are sold only **after the USDT is spent** — when the available USDT balance falls below one full buy cycle (1,500 USDT, `USDT_LOW_SELL_THRESHOLD_USDT`), positions are market-sold to recycle USDT instead of buying that cycle. If USDT is below the threshold but a pair holds nothing sellable, it buys instead, so capital below 1,500 USDT keeps rotating instead of stalling.
-- Volume maximum: 2,500,000 USDT of total trade volume (buys + sells) per 24 hours; each run pauses new buys if its pro-rata share of the daily volume maximum is reached (`MAX_DAILY_VOLUME_USDT`, default 2500000).
+- Buys every 3 minutes on **HYPE-USDT, BONK-USDT and SOL-USDT only**; other pairs are monitor-only.
+- Buy budget **150 USDT per pair**; 450 USDT per cycle.
+- No sell target: positions are sold only **after the USDT is spent** — when the available USDT balance falls below one full buy cycle (450 USDT, `USDT_LOW_SELL_THRESHOLD_USDT`), positions are market-sold to recycle USDT instead of buying that cycle. If USDT is below the threshold but a pair holds nothing sellable, it buys instead, so capital below 450 USDT keeps rotating instead of stalling.
+- Volume maximum: 1,000,000 USDT of total trade volume (buys + sells) per 24 hours; each run pauses new buys if its pro-rata share of the daily volume maximum is reached (`MAX_DAILY_VOLUME_USDT`, default 1000000).
 - Market IOC buys with a 1% maximum slippage guard; skips pairs that are disabled, missing books, overly wide spreads (>100 bps), or below exchange minimums.
 
 ## Schedule

@@ -3,14 +3,14 @@
 Mars paused all-pair trading on 2026-12-17 while the ETH/USDT
 settlement issue stranded reserved balances, then resumed with just
 three USDT pairs on 2026-12-18: HYPE-USDT, BONK-USDT and
-SOL-USDT (Mars declined the SOL-USDC route: "Usdt aja bro"), $500 buy each every 1 minute ($1,500 per cycle; Mars asked for more volume 2026-12-18, USDT available was ~3,435 with 300 still reserved). Positions are NOT sold on a
+SOL-USDT (Mars declined the SOL-USDC route: "Usdt aja bro"), $150 buy each every 3 minutes ($450 per cycle; Mars lowered volume 2026-12-18 after fees ate ~$500 at $500/pair 1m pace). Positions are NOT sold on a
 price/value target: they are sold only once the available USDT
-balance falls below one full buy cycle ($1,500), i.e. after the USDT
+balance falls below one full buy cycle ($450), i.e. after the USDT
 is spent, so the sale recycles USDT for the next buy rounds. If USDT
 is below that threshold but a pair holds nothing sellable, it buys
 instead of selling nothing forever. Other pairs are monitor-only.
 A pro-rata cap per run window pauses new buys if this run's volume
-would exceed the $2,500,000 daily maximum.
+would exceed the $1,000,000 daily maximum.
 """
 import asyncio
 import os
@@ -52,10 +52,10 @@ PAIR_BUDGETS = {
     # Group 0
     "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "500")),
     "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "100")),
-    "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "500")),
+    "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "150")),
     "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "50")),
-    "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "500")),
-    "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "500")),
+    "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "150")),
+    "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "150")),
     # Group 1
     "XRP-USDT": Decimal(os.getenv("XRP_QUOTE_PER_TRADE", "500")),
     "DOGE-USDT": Decimal("50"),
@@ -73,9 +73,9 @@ PAIR_BUDGETS = {
 }
 # Enforce the $30 minimum buy even if an env override is lower.
 PAIR_BUDGETS = {symbol: max(budget, MIN_BUY_USDT) for symbol, budget in PAIR_BUDGETS.items()}
-BUY_INTERVAL_SECONDS = int(os.getenv("BUY_INTERVAL_SECONDS", "60"))
+BUY_INTERVAL_SECONDS = int(os.getenv("BUY_INTERVAL_SECONDS", "180"))
 RUN_WINDOW_SECONDS = int(os.getenv("RUN_WINDOW_SECONDS", "19800"))
-MAX_DAILY_VOLUME_USDT = Decimal(os.getenv("MAX_DAILY_VOLUME_USDT", "2500000"))
+MAX_DAILY_VOLUME_USDT = Decimal(os.getenv("MAX_DAILY_VOLUME_USDT", "1000000"))
 # Each run may use its pro-rata share of the daily volume maximum, so
 # back-to-back runs together stay within the 24-hour cap.
 RUN_VOLUME_CAP_USDT = MAX_DAILY_VOLUME_USDT * Decimal(RUN_WINDOW_SECONDS) / Decimal(86400)
@@ -95,7 +95,7 @@ def record_volume(notional_usdt, label):
 # No sell target: positions sell only after the USDT is spent, i.e.
 # when the available USDT balance cannot cover one full all-pair buy
 # cycle ($2,140 in total). The sale recycles USDT for the next rounds.
-USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT", "1500"))
+USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT", "450"))
 
 
 def should_sell_for_usdt(usdt_available, threshold=USDT_LOW_SELL_THRESHOLD_USDT):
