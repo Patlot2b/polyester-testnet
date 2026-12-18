@@ -21,7 +21,7 @@ jobs:
           cache: pip
       - name: Install Polyester SDK
         run: pip install -r requirements.txt
-      - name: Buy every 3 minutes on all 18 pairs (lead BTC/XRP/BCH 500 USDT, ETH 100, six pairs 50, eight pairs 30, min buy 30 USDT), sell only after USDT falls below one full 2140 USDT buy cycle, max 1000000 USDT volume per 24h
+      - name: Buy every 3 minutes on HYPE + BONK only (150 USDT each, 300 USDT per cycle), sell only after USDT falls below one full 300 USDT buy cycle, max 1000000 USDT volume per 24h
         env:
           POLYESTER_API_KEY_ID: ${{ secrets.POLYESTER_API_KEY_ID }}
           POLYESTER_API_PRIVATE_KEY: ${{ secrets.POLYESTER_API_PRIVATE_KEY }}
@@ -32,12 +32,12 @@ jobs:
           XRP_QUOTE_PER_TRADE: "500"
           BCH_QUOTE_PER_TRADE: "500"
           SOL_QUOTE_PER_TRADE: "50"
-          HYPE_QUOTE_PER_TRADE: "30"
-          BONK_QUOTE_PER_TRADE: "30"
+          HYPE_QUOTE_PER_TRADE: "150"
+          BONK_QUOTE_PER_TRADE: "150"
           BNB_QUOTE_PER_TRADE: "50"
           ETH_QUOTE_PER_TRADE: "100"
           BUY_INTERVAL_SECONDS: "180"
-          USDT_LOW_SELL_THRESHOLD_USDT: "2140"
+          USDT_LOW_SELL_THRESHOLD_USDT: "300"
           MONITOR_INTERVAL_SECONDS: "30"
           RUN_WINDOW_SECONDS: "19800"
           MAX_SPREAD_BPS: "100"

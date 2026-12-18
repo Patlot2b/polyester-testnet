@@ -1,17 +1,17 @@
-"""Recurring Polyester testnet trader, all 18 pairs active.
+"""Recurring Polyester testnet trader, HYPE + BONK only for now.
 
-Buys every 3 minutes on all 18 pool pairs. Positions are NOT sold on a
-price/value target: they are sold only once the available USDT balance
-falls below one full all-pair buy cycle ($2,140), i.e. after the USDT
+Mars paused all-pair trading on 2026-12-17 while the ETH/USDT
+settlement issue stranded reserved balances, then resumed with just
+two pairs on 2026-12-18: HYPE-USDT and BONK-USDT, $150 buy each
+every 3 minutes ($300 per cycle, sized to the ~373 USDT available
+while 1,299.99 USDT was still reserved). Positions are NOT sold on a
+price/value target: they are sold only once the available USDT
+balance falls below one full buy cycle ($300), i.e. after the USDT
 is spent, so the sale recycles USDT for the next buy rounds. If USDT
-is below that threshold but a pair holds nothing sellable (capital
-drifted below $2,140), it buys instead of selling nothing forever.
-
-Buy budgets vary per pair with a $30 minimum (not $30 everywhere):
-lead pairs BTC/XRP/BCH $500, ETH $100, SOL/BNB/DOGE/LTC/AVAX/ETC $50,
-and HYPE/BONK/ZEC/ARB/POL/TRX/WLD/SHIB $30, totalling $2,140 per
-cycle. A pro-rata cap per run window pauses new buys if this run's
-volume would exceed the $1,000,000 daily maximum.
+is below that threshold but a pair holds nothing sellable, it buys
+instead of selling nothing forever. Other pairs are monitor-only.
+A pro-rata cap per run window pauses new buys if this run's volume
+would exceed the $1,000,000 daily maximum.
 """
 import asyncio
 import os
@@ -39,8 +39,9 @@ def active_group_index(today=None):
 
 
 def active_symbols(today=None):
-    # All 18 pairs trade every day (no daily rotation).
-    return SYMBOLS
+    # HYPE + BONK only while ETH/USDT settlement is stuck (Mars,
+    # 2026-12-18). Other pairs stay monitor-only.
+    return ["HYPE-USDT", "BONK-USDT"]
 
 
 MIN_BUY_USDT = Decimal("30")
@@ -54,8 +55,8 @@ PAIR_BUDGETS = {
     "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "100")),
     "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "50")),
     "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "50")),
-    "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "30")),
-    "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "30")),
+    "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "150")),
+    "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "150")),
     # Group 1
     "XRP-USDT": Decimal(os.getenv("XRP_QUOTE_PER_TRADE", "500")),
     "DOGE-USDT": Decimal("50"),
@@ -95,7 +96,7 @@ def record_volume(notional_usdt, label):
 # No sell target: positions sell only after the USDT is spent, i.e.
 # when the available USDT balance cannot cover one full all-pair buy
 # cycle ($2,140 in total). The sale recycles USDT for the next rounds.
-USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT", "2140"))
+USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT", "300"))
 
 
 def should_sell_for_usdt(usdt_available, threshold=USDT_LOW_SELL_THRESHOLD_USDT):
@@ -360,7 +361,7 @@ async def main():
         usdt_asset_id = int(usdt_meta["ledgerId"]) if usdt_meta else None
         if usdt_asset_id is None:
             print("USDT_ASSET_NOT_FOUND: USDT-low sell backup disabled", flush=True)
-        print(f"BOT_START pool={','.join(SYMBOLS)} active_symbols={','.join(active_symbols())} buy_interval_seconds={BUY_INTERVAL_SECONDS} min_buy_usdt={MIN_BUY_USDT} cycle_total_usdt={sum(PAIR_BUDGETS.values())} sell_rule=when_usdt_below_cycle usdt_low_sell_threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT} run_window_seconds={RUN_WINDOW_SECONDS}", flush=True)
+        print(f"BOT_START pool={','.join(SYMBOLS)} active_symbols={','.join(active_symbols())} buy_interval_seconds={BUY_INTERVAL_SECONDS} min_buy_usdt={MIN_BUY_USDT} cycle_total_usdt={sum(PAIR_BUDGETS[s] for s in active_symbols())} sell_rule=when_usdt_below_cycle usdt_low_sell_threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT} run_window_seconds={RUN_WINDOW_SECONDS}", flush=True)
         await asyncio.gather(*(run_symbol(client, symbol, pairs.get(symbol), assets, stop_at, usdt_asset_id) for symbol in SYMBOLS))
         print("RUN_WINDOW_FINISHED", flush=True)
 
