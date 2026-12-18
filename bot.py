@@ -3,12 +3,18 @@
 Mars paused all-pair trading on 2026-12-17 while the ETH/USDT
 settlement issue stranded reserved balances, then resumed with just
 three USDT pairs on 2026-12-18: HYPE-USDT, BONK-USDT and
-SOL-USDT (Mars declined the SOL-USDC route: "Usdt aja bro"), $150 buy each every 3 minutes ($450 per cycle; Mars lowered volume 2026-12-18 after fees ate ~$500 at $500/pair 1m pace). Positions are NOT sold on a
-price/value target: they are sold only once the available USDT
-balance falls below one full buy cycle ($450), i.e. after the USDT
-is spent, so the sale recycles USDT for the next buy rounds. If USDT
-is below that threshold but a pair holds nothing sellable, it buys
-instead of selling nothing forever. Other pairs are monitor-only.
+SOL-USDT (Mars declined the SOL-USDC route: "Usdt aja bro"), $150 buy each every 3 minutes ($450 per cycle; Mars lowered volume 2026-12-18 after fees ate ~$500 at $500/pair 1m pace). Sell rule (Mars, 2026-12-18: "naik dua persen sell. Jangan ada
+rugi"): a position is sold when its value is at least +2% above its
+recorded cost basis (take profit, checked every monitor tick), and
+the USDT-recycle sell (available USDT below one $450 cycle) only
+fires at or above cost -- never at a loss. Underwater positions are
+held (buying may average the cost down while USDT remains); if USDT
+runs out while underwater, the bot holds and waits for recovery, so
+volume pauses rather than realizing a loss. Cost basis is tracked
+in-memory from filled buys; positions already held at startup are
+seeded at their current value, so +2% is measured from startup for
+those. If USDT is below the threshold but a pair holds nothing
+sellable, it buys instead of selling nothing forever. Other pairs are monitor-only.
 A pro-rata cap per run window pauses new buys if this run's volume
 would exceed the $1,000,000 daily maximum.
 """
@@ -115,6 +121,53 @@ def cycle_action(usdt_available, has_sellable_position, threshold=USDT_LOW_SELL_
     if should_sell_for_usdt(usdt_available, threshold) and has_sellable_position:
         return "sell"
     return "buy"
+TAKE_PROFIT_MULTIPLIER = Decimal(os.getenv("TAKE_PROFIT_MULTIPLIER", "1.02"))
+# In-memory cost basis per symbol: total USDT spent and base qty held
+# from filled buys this run (seeded at startup value for old holdings).
+_cost_usdt = {}
+_cost_qty = {}
+
+
+def seed_cost(symbol, qty, value_usdt):
+    if symbol not in _cost_usdt and qty > 0 and value_usdt > 0:
+        _cost_usdt[symbol] = value_usdt
+        _cost_qty[symbol] = qty
+        print(f"COST_SEED {symbol} qty={qty} cost_usdt={value_usdt:.2f} (startup value; +2% measured from here)", flush=True)
+
+
+def record_buy_cost(symbol, spent_usdt, filled_qty):
+    if filled_qty and filled_qty > 0:
+        _cost_usdt[symbol] = _cost_usdt.get(symbol, Decimal("0")) + spent_usdt
+        _cost_qty[symbol] = _cost_qty.get(symbol, Decimal("0")) + filled_qty
+        print(f"COST_BASIS {symbol} cost_usdt={_cost_usdt[symbol]:.2f} qty={_cost_qty[symbol]} avg={_cost_usdt[symbol]/_cost_qty[symbol]}", flush=True)
+
+
+def record_sell_cost(symbol, sold_qty):
+    if symbol in _cost_qty and _cost_qty[symbol] > 0 and sold_qty > 0:
+        frac = min(Decimal("1"), sold_qty / _cost_qty[symbol])
+        _cost_usdt[symbol] *= (Decimal("1") - frac)
+        _cost_qty[symbol] -= sold_qty
+        if _cost_qty[symbol] <= 0 or _cost_usdt[symbol] <= 0:
+            _cost_usdt.pop(symbol, None)
+            _cost_qty.pop(symbol, None)
+
+
+def decide_action(usdt_available, has_sellable_position, position_value, cost_usdt, budget):
+    """tp_sell / recycle_sell / hold / buy. Never sell below cost."""
+    if has_sellable_position and cost_usdt and cost_usdt > 0 and position_value is not None:
+        if position_value >= cost_usdt * TAKE_PROFIT_MULTIPLIER:
+            return "tp_sell"
+    if should_sell_for_usdt(usdt_available) and has_sellable_position:
+        if not cost_usdt or position_value is None or position_value >= cost_usdt:
+            return "recycle_sell"
+        # Underwater: never realize a loss. Average down while a full
+        # buy is still affordable, otherwise hold and wait.
+        if usdt_available is not None and usdt_available >= budget:
+            return "buy"
+        return "hold"
+    return "buy"
+
+
 MONITOR_INTERVAL_SECONDS = int(os.getenv("MONITOR_INTERVAL_SECONDS", "30"))
 MAX_SPREAD_BPS = Decimal(os.getenv("MAX_SPREAD_BPS", "100"))
 MAX_SLIPPAGE_BPS = int(os.getenv("MAX_SLIPPAGE_BPS", "100"))
@@ -211,6 +264,7 @@ async def buy_one(client, symbol, pair):
                 if order.status == "filled":
                     # Approximate buy notional with the quote budget spent.
                     record_volume(budget, f"buy {symbol}")
+                    record_buy_cost(symbol, budget, order.cum_qty.as_decimal())
                 return
             await asyncio.sleep(2)
     except Exception as exc:
@@ -218,6 +272,7 @@ async def buy_one(client, symbol, pair):
 
 
 async def sell_all(client, symbol, pair, base_asset_id):
+    total_sold = Decimal("0")
     step = dec(pair["stepSize"])
     min_qty = dec(pair.get("minQtyBase") or "0")
     min_notional = dec(pair.get("minNotionalQuote") or "0")
@@ -226,7 +281,7 @@ async def sell_all(client, symbol, pair, base_asset_id):
         book = await retry_read(f"sell book {symbol}", lambda: client.orderbook.get(symbol=symbol, depth=5))
         if not book.available or not book.bids:
             print(f"SELL_RETRY_LATER {symbol}: bid unavailable", flush=True)
-            return
+            return total_sold
         bid = book.bids[0].price.as_decimal()
         tradable = (available_qty / step).to_integral_value(rounding=ROUND_FLOOR) * step
         max_qty = dec(pair.get("maxMarketQtyBase") or "0")
@@ -238,7 +293,7 @@ async def sell_all(client, symbol, pair, base_asset_id):
             tradable = min(tradable, cap)
         if tradable <= 0 or tradable < min_qty or tradable * bid < min_notional:
             print(f"SELL_REMAINDER {symbol} available={available_qty}; below market minimum or no tradable balance", flush=True)
-            return
+            return total_sold
         result = await client.orders.create(
             symbol=symbol, side="sell", order_type="market", tif="ioc",
             qty=format(tradable, "f"), max_slippage_bps=MAX_SLIPPAGE_BPS,
@@ -255,17 +310,19 @@ async def sell_all(client, symbol, pair, base_asset_id):
                 await asyncio.sleep(2)
         except Exception as exc:
             print(f"SELL_STATUS_UNKNOWN {symbol} order_id={result.order_id}: {exc}; stopping to avoid duplicate sell", flush=True)
-            return
+            return total_sold
         if not terminal or terminal.status not in ("filled", "canceled", "rejected"):
             print(f"SELL_NOT_CONFIRMED {symbol} order_id={result.order_id}; no duplicate sell", flush=True)
-            return
+            return total_sold
         sold = terminal.cum_qty.as_decimal()
         print(f"SELL_RECONCILED {symbol} status={terminal.status} sold_qty={sold}", flush=True)
         if sold <= 0:
-            return
+            return total_sold
+        total_sold += sold
         record_volume(sold * bid, f"sell {symbol}")
         await asyncio.sleep(2)
     print(f"SELL_REMAINDER_CHECK_LIMIT {symbol}", flush=True)
+    return total_sold
 
 
 async def run_symbol(client, symbol, pair, config_assets, stop_at, usdt_asset_id=None):
@@ -303,16 +360,31 @@ async def run_symbol(client, symbol, pair, config_assets, stop_at, usdt_asset_id
                     usdt_available = await get_available_qty(client, usdt_asset_id)
                 except Exception as exc:
                     print(f"USDT_CHECK_FAILED {symbol}: {type(exc).__name__}: {exc}; proceeding with buy", flush=True)
+            # Position value + cost basis for the +2% / no-loss rule.
+            position_value = None
+            try:
+                qty_now = await get_available_qty(client, asset_id)
+                book_now = await retry_read(f"cycle book {symbol}", lambda: client.orderbook.get(symbol=symbol, depth=1))
+                if book_now.available and book_now.bids:
+                    position_value = qty_now * book_now.bids[0].price.as_decimal()
+                    seed_cost(symbol, qty_now, position_value)
+            except Exception as exc:
+                print(f"POSITION_CHECK_FAILED {symbol}: {type(exc).__name__}: {exc}", flush=True)
             sellable = True
-            if should_sell_for_usdt(usdt_available):
+            cost_now = _cost_usdt.get(symbol)
+            if should_sell_for_usdt(usdt_available) or (position_value and cost_now and position_value >= cost_now * TAKE_PROFIT_MULTIPLIER):
                 sellable = await has_sellable_position(client, symbol, pair, asset_id)
-            if cycle_action(usdt_available, sellable) == "sell":
-                budget = PAIR_BUDGETS.get(symbol, QUOTE_PER_TRADE)
-                print(f"USDT_LOW_SELL {symbol} usdt_available={usdt_available:.2f} threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT} budget_usdt={budget}; selling position to recycle USDT instead of buying", flush=True)
+            budget = PAIR_BUDGETS.get(symbol, QUOTE_PER_TRADE)
+            action = decide_action(usdt_available, sellable, position_value, cost_now, budget)
+            if action in ("tp_sell", "recycle_sell"):
+                print(f"{action.upper()} {symbol} value_usdt={position_value} cost_usdt={cost_now} usdt_available={usdt_available}; selling (never below cost)", flush=True)
                 try:
-                    await sell_all(client, symbol, pair, asset_id)
+                    sold = await sell_all(client, symbol, pair, asset_id)
+                    record_sell_cost(symbol, sold or Decimal("0"))
                 except Exception as exc:
-                    print(f"USDT_LOW_SELL_FAILED {symbol}: {type(exc).__name__}: {exc}", flush=True)
+                    print(f"SELL_FAILED {symbol}: {type(exc).__name__}: {exc}", flush=True)
+            elif action == "hold":
+                print(f"HOLD_NO_LOSS {symbol} value_usdt={position_value} cost_usdt={cost_now} usdt_available={usdt_available}; underwater, holding instead of selling at a loss", flush=True)
             else:
                 if should_sell_for_usdt(usdt_available) and not sellable:
                     print(f"USDT_LOW_NO_POSITION_BUY {symbol} usdt_available={usdt_available:.2f} threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT}; nothing sellable, buying to keep capital rotating", flush=True)
@@ -327,7 +399,14 @@ async def run_symbol(client, symbol, pair, config_assets, stop_at, usdt_asset_id
             if book.available and book.bids:
                 bid = book.bids[0].price.as_decimal()
                 value = available * bid
-                print(f"POSITION_VALUE {symbol} available_qty={available} bid={bid} value_usdt={value:.4f}", flush=True)
+                print(f"POSITION_VALUE {symbol} available_qty={available} bid={bid} value_usdt={value:.4f} cost_usdt={_cost_usdt.get(symbol)}", flush=True)
+                if is_active:
+                    seed_cost(symbol, available, value)
+                    cost = _cost_usdt.get(symbol)
+                    if cost and value >= cost * TAKE_PROFIT_MULTIPLIER and await has_sellable_position(client, symbol, pair, asset_id):
+                        print(f"TP_SELL {symbol} value_usdt={value:.2f} cost_usdt={cost:.2f} gain_pct={(value/cost-1)*100:.2f}; selling at +2% target", flush=True)
+                        sold = await sell_all(client, symbol, pair, asset_id)
+                        record_sell_cost(symbol, sold or Decimal("0"))
         except Exception as exc:
             print(f"MONITOR_FAILED {symbol}: {type(exc).__name__}: {exc}", flush=True)
         interval = MONITOR_INTERVAL_SECONDS
@@ -360,7 +439,7 @@ async def main():
         usdt_asset_id = int(usdt_meta["ledgerId"]) if usdt_meta else None
         if usdt_asset_id is None:
             print("USDT_ASSET_NOT_FOUND: USDT-low sell backup disabled", flush=True)
-        print(f"BOT_START pool={','.join(SYMBOLS)} active_symbols={','.join(active_symbols())} buy_interval_seconds={BUY_INTERVAL_SECONDS} min_buy_usdt={MIN_BUY_USDT} cycle_total_usdt={sum(PAIR_BUDGETS[s] for s in active_symbols())} sell_rule=when_usdt_below_cycle usdt_low_sell_threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT} run_window_seconds={RUN_WINDOW_SECONDS}", flush=True)
+        print(f"BOT_START pool={','.join(SYMBOLS)} active_symbols={','.join(active_symbols())} buy_interval_seconds={BUY_INTERVAL_SECONDS} min_buy_usdt={MIN_BUY_USDT} cycle_total_usdt={sum(PAIR_BUDGETS[s] for s in active_symbols())} sell_rule=tp_plus2pct_never_below_cost usdt_low_sell_threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT} run_window_seconds={RUN_WINDOW_SECONDS}", flush=True)
         await asyncio.gather(*(run_symbol(client, symbol, pairs.get(symbol), assets, stop_at, usdt_asset_id) for symbol in SYMBOLS))
         print("RUN_WINDOW_FINISHED", flush=True)
 
