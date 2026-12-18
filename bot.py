@@ -1,12 +1,12 @@
-"""Recurring Polyester testnet trader, HYPE + BONK only for now.
+"""Recurring Polyester testnet trader, HYPE + BONK + SOL, USDT pairs only.
 
 Mars paused all-pair trading on 2026-12-17 while the ETH/USDT
 settlement issue stranded reserved balances, then resumed with just
-two pairs on 2026-12-18: HYPE-USDT and BONK-USDT, $150 buy each
-every 3 minutes ($300 per cycle, sized to the ~373 USDT available
-while 1,299.99 USDT was still reserved). Positions are NOT sold on a
+three USDT pairs on 2026-12-18: HYPE-USDT, BONK-USDT and
+SOL-USDT (Mars declined the SOL-USDC route: "Usdt aja bro"), $150
+buy each every 3 minutes ($450 per cycle). Positions are NOT sold on a
 price/value target: they are sold only once the available USDT
-balance falls below one full buy cycle ($300), i.e. after the USDT
+balance falls below one full buy cycle ($450), i.e. after the USDT
 is spent, so the sale recycles USDT for the next buy rounds. If USDT
 is below that threshold but a pair holds nothing sellable, it buys
 instead of selling nothing forever. Other pairs are monitor-only.
@@ -39,9 +39,9 @@ def active_group_index(today=None):
 
 
 def active_symbols(today=None):
-    # HYPE + BONK only while ETH/USDT settlement is stuck (Mars,
+    # HYPE + BONK + SOL (USDT pairs only) while ETH/USDT settlement
     # 2026-12-18). Other pairs stay monitor-only.
-    return ["HYPE-USDT", "BONK-USDT"]
+    return ["HYPE-USDT", "BONK-USDT", "SOL-USDT"]
 
 
 MIN_BUY_USDT = Decimal("30")
@@ -53,7 +53,7 @@ PAIR_BUDGETS = {
     # Group 0
     "BTC-USDT": Decimal(os.getenv("BTC_QUOTE_PER_TRADE", "500")),
     "ETH-USDT": Decimal(os.getenv("ETH_QUOTE_PER_TRADE", "100")),
-    "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "50")),
+    "SOL-USDT": Decimal(os.getenv("SOL_QUOTE_PER_TRADE", "150")),
     "BNB-USDT": Decimal(os.getenv("BNB_QUOTE_PER_TRADE", "50")),
     "HYPE-USDT": Decimal(os.getenv("HYPE_QUOTE_PER_TRADE", "150")),
     "BONK-USDT": Decimal(os.getenv("BONK_QUOTE_PER_TRADE", "150")),
@@ -96,7 +96,7 @@ def record_volume(notional_usdt, label):
 # No sell target: positions sell only after the USDT is spent, i.e.
 # when the available USDT balance cannot cover one full all-pair buy
 # cycle ($2,140 in total). The sale recycles USDT for the next rounds.
-USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT", "300"))
+USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT", "450"))
 
 
 def should_sell_for_usdt(usdt_available, threshold=USDT_LOW_SELL_THRESHOLD_USDT):
