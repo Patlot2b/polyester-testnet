@@ -1,12 +1,12 @@
-"""Recurring Polyester testnet trader, HYPE + BONK + SOL, USDT pairs only.
+"""Recurring Polyester testnet trader, HYPE + SOL, USDT pairs only.
 
 Mars paused all-pair trading on 2026-12-17 while the ETH/USDT
 settlement issue stranded reserved balances, then resumed with just
-three USDT pairs on 2026-12-18: HYPE-USDT, BONK-USDT and
-SOL-USDT (Mars declined the SOL-USDC route: "Usdt aja bro"), $150 buy each every 3 minutes ($450 per cycle; Mars lowered volume 2026-12-18 after fees ate ~$500 at $500/pair 1m pace). Sell rule (Mars, 2026-12-18: "naik dua persen sell. Jangan ada
+two USDT pairs on 2026-12-21 after Deployment 4 reset balances/VIP:
+HYPE-USDT and SOL-USDT, $150 buy each every 3 minutes ($300 per cycle; Mars lowered volume 2026-12-18 after fees ate ~$500 at $500/pair 1m pace). Sell rule (Mars, 2026-12-18: "naik dua persen sell. Jangan ada
 rugi"): a position is sold when its value is at least +2% above its
 recorded cost basis (take profit, checked every monitor tick), and
-the USDT-recycle sell (available USDT below one $450 cycle) only
+the USDT-recycle sell (available USDT below one $300 cycle) only
 fires at or above cost -- never at a loss. Underwater positions are
 held (buying may average the cost down while USDT remains); if USDT
 runs out while underwater, the bot holds and waits for recovery, so
@@ -44,9 +44,9 @@ def active_group_index(today=None):
 
 
 def active_symbols(today=None):
-    # HYPE + BONK + SOL (USDT pairs only) while ETH/USDT settlement
-    # 2026-12-18). Other pairs stay monitor-only.
-    return ["HYPE-USDT", "BONK-USDT", "SOL-USDT"]
+    # HYPE + SOL only (Mars, 2026-12-21, post-Deployment 4 restart).
+    # Other pairs stay monitor-only.
+    return ["HYPE-USDT", "SOL-USDT"]
 
 
 MIN_BUY_USDT = Decimal("30")
@@ -101,7 +101,7 @@ def record_volume(notional_usdt, label):
 # No sell target: positions sell only after the USDT is spent, i.e.
 # when the available USDT balance cannot cover one full all-pair buy
 # cycle ($2,140 in total). The sale recycles USDT for the next rounds.
-USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT", "450"))
+USDT_LOW_SELL_THRESHOLD_USDT = Decimal(os.getenv("USDT_LOW_SELL_THRESHOLD_USDT", "300"))
 
 
 def should_sell_for_usdt(usdt_available, threshold=USDT_LOW_SELL_THRESHOLD_USDT):
