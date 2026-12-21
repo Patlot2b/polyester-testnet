@@ -84,7 +84,7 @@ RUN_WINDOW_SECONDS = int(os.getenv("RUN_WINDOW_SECONDS", "19800"))
 MAX_DAILY_VOLUME_USDT = Decimal(os.getenv("MAX_DAILY_VOLUME_USDT", "1000000"))
 # Each run may use its pro-rata share of the daily volume maximum, so
 # back-to-back runs together stay within the 24-hour cap.
-RUN_VOLUME_CAP_USDT = MAX_DAILY_VOLUME_USDT * Decimal(RUN_WINDOW_SECONDS) / Decimal(86400)
+RUN_VOLUME_CAP_USDT = Decimal(os.getenv("RUN_VOLUME_CAP_USDT", "0")) or (MAX_DAILY_VOLUME_USDT * Decimal(RUN_WINDOW_SECONDS) / Decimal(86400))
 
 _run_volume_usdt = Decimal("0")
 
@@ -243,11 +243,11 @@ async def has_sellable_position(client, symbol, pair, base_asset_id):
         return True
 
 
-async def buy_one(client, symbol, pair):
+async def buy_one(client, symbol, pair, budget_override=None):
     if _run_volume_usdt >= RUN_VOLUME_CAP_USDT:
         print(f"VOLUME_CAP_REACHED {symbol}: run_volume_usdt={_run_volume_usdt:.2f} run_cap_usdt={RUN_VOLUME_CAP_USDT:.2f}; skipping buy", flush=True)
         return
-    budget = PAIR_BUDGETS.get(symbol, QUOTE_PER_TRADE)
+    budget = budget_override if budget_override is not None else PAIR_BUDGETS.get(symbol, QUOTE_PER_TRADE)
     min_notional = dec(pair.get("minNotionalQuote") or "0")
     if budget < min_notional:
         print(f"SKIP_BUY {symbol}: budget={budget} below_min_notional={min_notional}", flush=True)
@@ -281,10 +281,108 @@ async def buy_one(client, symbol, pair):
                     # Approximate buy notional with the quote budget spent.
                     record_volume(budget, f"buy {symbol}")
                     record_buy_cost(symbol, budget, order.cum_qty.as_decimal())
-                return
+                    return order.cum_qty.as_decimal()
+                return Decimal("0")
             await asyncio.sleep(2)
     except Exception as exc:
         print(f"BUY_STATUS_UNKNOWN {symbol} order_id={result.order_id}: {exc}; no duplicate buy submitted", flush=True)
+    return Decimal("0")
+
+
+_churn_pnl_usdt = Decimal("0")
+_churn_cycles = 0
+_churn_lock = None  # created in main loop context
+
+
+def churn_budget(budget, usdt_available):
+    """Full budget while affordable; scale down gracefully, stop under $12."""
+    if usdt_available is None:
+        return budget
+    if usdt_available >= budget:
+        return budget
+    reduced = (usdt_available / 2).quantize(Decimal("0.01"))
+    return reduced if reduced >= Decimal("12") else Decimal("0")
+
+
+async def sell_exact_qty(client, symbol, pair, qty):
+    """Market-sell exactly qty (step-floored); returns (sold_qty, est_proceeds)."""
+    step = dec(pair["stepSize"])
+    tradable = (qty / step).to_integral_value(rounding=ROUND_FLOOR) * step
+    if tradable <= 0:
+        return Decimal("0"), Decimal("0")
+    book = await retry_read(f"churn sell book {symbol}", lambda: client.orderbook.get(symbol=symbol, depth=5))
+    if not book.available or not book.bids or not book.asks:
+        print(f"CHURN_SELL_SKIP {symbol}: order book unavailable", flush=True)
+        return Decimal("0"), Decimal("0")
+    bid, ask = book.bids[0].price.as_decimal(), book.asks[0].price.as_decimal()
+    spread = ((ask - bid) / ((ask + bid) / 2)) * Decimal("10000") if ask > bid > 0 else Decimal("99999")
+    if spread > MAX_SPREAD_BPS:
+        print(f"CHURN_SELL_SKIP {symbol}: spread_bps={spread:.2f}", flush=True)
+        return Decimal("0"), Decimal("0")
+    result = await client.orders.create(
+        symbol=symbol, side="sell", order_type="market", tif="ioc",
+        qty=format(tradable, "f"), max_slippage_bps=MAX_SLIPPAGE_BPS,
+        client_order_id=f"churnsell-{symbol.lower()}-{uuid.uuid4().hex[:12]}",
+    )
+    print(f"CHURN_SELL_ACCEPTED {symbol} order_id={result.order_id} qty={tradable} bid={bid}", flush=True)
+    for _ in range(30):
+        details = await retry_read(f"churn sell status {symbol}", lambda: client.orders.get(key=OrderId(result.order_id)), attempts=2)
+        order = details.order
+        if order and order.status in ("filled", "canceled", "rejected"):
+            sold = order.cum_qty.as_decimal()
+            proceeds = sold * bid
+            print(f"CHURN_SELL_RECONCILED {symbol} status={order.status} sold_qty={sold} est_proceeds_usdt={proceeds:.2f}", flush=True)
+            if sold > 0:
+                record_volume(proceeds, f"churn sell {symbol}")
+                record_sell_cost(symbol, sold)
+            return sold, proceeds
+        await asyncio.sleep(2)
+    print(f"CHURN_SELL_STATUS_UNKNOWN {symbol} order_id={result.order_id}", flush=True)
+    return Decimal("0"), Decimal("0")
+
+
+async def churn_cycle(client, symbol, pair, usdt_asset_id=None):
+    """Buy budget, immediately sell the filled qty (only what was bought).
+
+    Serialized across pairs so orders never stack/overlap and the USDT
+    check cannot race. No loss breaker (Mars: "Tidak apa coba saja gass");
+    natural stops only: 1h window ends or USDT runs too low.
+    """
+    global _churn_pnl_usdt, _churn_cycles, _churn_lock
+    if _churn_lock is None:
+        _churn_lock = asyncio.Lock()
+    async with _churn_lock:
+        await _churn_cycle_locked(client, symbol, pair, usdt_asset_id)
+
+
+async def _churn_cycle_locked(client, symbol, pair, usdt_asset_id=None):
+    global _churn_pnl_usdt, _churn_cycles
+    budget = PAIR_BUDGETS.get(symbol, QUOTE_PER_TRADE)
+    if usdt_asset_id is not None:
+        try:
+            usdt_available = await get_available_qty(client, usdt_asset_id)
+        except Exception:
+            usdt_available = None
+        budget = churn_budget(budget, usdt_available)
+        if budget <= 0:
+            print(f"CHURN_STOP_LOW_USDT {symbol} usdt_available={usdt_available}; below minimum, skipping cycle", flush=True)
+            return
+        if budget < PAIR_BUDGETS.get(symbol, QUOTE_PER_TRADE):
+            print(f"CHURN_REDUCED {symbol} budget_usdt={budget} usdt_available={usdt_available}", flush=True)
+    filled = await buy_one(client, symbol, pair, budget_override=budget) or Decimal("0")
+    if filled <= 0:
+        print(f"CHURN_CYCLE {symbol} buy_filled=0; no sell", flush=True)
+        return
+    sold, proceeds = await sell_exact_qty(client, symbol, pair, filled)
+    pnl = proceeds - budget
+    _churn_pnl_usdt += pnl
+    _churn_cycles += 1
+    print(
+        f"CHURN_CYCLE {symbol} cycle={_churn_cycles} buy_usdt={budget} filled_qty={filled} "
+        f"sold_qty={sold} est_sell_usdt={proceeds:.2f} est_pnl_usdt={pnl:.2f} "
+        f"cum_est_pnl_usdt={_churn_pnl_usdt:.2f} run_volume_usdt={_run_volume_usdt:.2f}",
+        flush=True,
+    )
 
 
 async def sell_all(client, symbol, pair, base_asset_id):
@@ -392,9 +490,13 @@ async def run_symbol(client, symbol, pair, config_assets, stop_at, usdt_asset_id
                 sellable = await has_sellable_position(client, symbol, pair, asset_id)
             budget = PAIR_BUDGETS.get(symbol, QUOTE_PER_TRADE)
             if CHURN_MODE:
-                action = decide_churn(sellable, position_value, budget)
-            else:
-                action = decide_action(usdt_available, sellable, position_value, cost_now, budget)
+                try:
+                    await churn_cycle(client, symbol, pair, usdt_asset_id)
+                except Exception as exc:
+                    print(f"CHURN_FAILED {symbol}: {type(exc).__name__}: {exc}", flush=True)
+                next_buy = asyncio.get_running_loop().time() + BUY_INTERVAL_SECONDS
+                continue
+            action = decide_action(usdt_available, sellable, position_value, cost_now, budget)
             if action in ("tp_sell", "recycle_sell", "churn_sell"):
                 print(f"{action.upper()} {symbol} value_usdt={position_value} cost_usdt={cost_now} usdt_available={usdt_available}; selling{' (churn, regardless of price)' if action == 'churn_sell' else ' (never below cost)'}", flush=True)
                 try:

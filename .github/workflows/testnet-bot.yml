@@ -21,26 +21,27 @@ jobs:
           cache: pip
       - name: Install Polyester SDK
         run: pip install -r requirements.txt
-      - name: Buy every 3 minutes on HYPE + SOL USDT pairs (150 USDT each, 300 USDT per cycle), churn buy/sell alternating every cycle for volume (Mars 2026-12-21), max 1000000 USDT volume per 24h
+      - name: CHURN TRIAL 1h: buy 700 USDT HYPE + SOL then immediately sell filled qty, repeat every 15 seconds, no loss breaker (Mars approved) (Mars 2026-12-21), max 1000000 USDT volume per 24h
         env:
           POLYESTER_API_KEY_ID: ${{ secrets.POLYESTER_API_KEY_ID }}
           POLYESTER_API_PRIVATE_KEY: ${{ secrets.POLYESTER_API_PRIVATE_KEY }}
           POLYESTER_SUBACCOUNT_ID: ${{ secrets.POLYESTER_SUBACCOUNT_ID }}
           ROTATION_QUOTE_PER_TRADE: "30"
           MAX_DAILY_VOLUME_USDT: "1000000"
+          RUN_VOLUME_CAP_USDT: "1000000"
           BTC_QUOTE_PER_TRADE: "500"
           XRP_QUOTE_PER_TRADE: "500"
           BCH_QUOTE_PER_TRADE: "500"
-          SOL_QUOTE_PER_TRADE: "150"
-          HYPE_QUOTE_PER_TRADE: "150"
+          SOL_QUOTE_PER_TRADE: "700"
+          HYPE_QUOTE_PER_TRADE: "700"
           BONK_QUOTE_PER_TRADE: "150"
           BNB_QUOTE_PER_TRADE: "50"
           ETH_QUOTE_PER_TRADE: "100"
-          BUY_INTERVAL_SECONDS: "180"
-          USDT_LOW_SELL_THRESHOLD_USDT: "300"
+          BUY_INTERVAL_SECONDS: "15"
+          USDT_LOW_SELL_THRESHOLD_USDT: "1400"
           CHURN_MODE: "1"
-          MONITOR_INTERVAL_SECONDS: "30"
-          RUN_WINDOW_SECONDS: "19800"
+          MONITOR_INTERVAL_SECONDS: "5"
+          RUN_WINDOW_SECONDS: "3600"
           MAX_SPREAD_BPS: "100"
           MAX_SLIPPAGE_BPS: "100"
         run: python bot.py
