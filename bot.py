@@ -458,7 +458,7 @@ async def main():
         usdt_asset_id = int(usdt_meta["ledgerId"]) if usdt_meta else None
         if usdt_asset_id is None:
             print("USDT_ASSET_NOT_FOUND: USDT-low sell backup disabled", flush=True)
-        print(f"BOT_START pool={','.join(SYMBOLS)} active_symbols={','.join(active_symbols())} buy_interval_seconds={BUY_INTERVAL_SECONDS} min_buy_usdt={MIN_BUY_USDT} cycle_total_usdt={sum(PAIR_BUDGETS[s] for s in active_symbols())} sell_rule={"churn_buy_sell" if CHURN_MODE else "tp_plus2pct_never_below_cost"} usdt_low_sell_threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT} run_window_seconds={RUN_WINDOW_SECONDS}", flush=True)
+        print(f"BOT_START pool={','.join(SYMBOLS)} active_symbols={','.join(active_symbols())} buy_interval_seconds={BUY_INTERVAL_SECONDS} min_buy_usdt={MIN_BUY_USDT} cycle_total_usdt={sum(PAIR_BUDGETS[s] for s in active_symbols())} sell_rule={'churn_buy_sell' if CHURN_MODE else 'tp_plus2pct_never_below_cost'} usdt_low_sell_threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT} run_window_seconds={RUN_WINDOW_SECONDS}", flush=True)
         await asyncio.gather(*(run_symbol(client, symbol, pairs.get(symbol), assets, stop_at, usdt_asset_id) for symbol in SYMBOLS))
         print("RUN_WINDOW_FINISHED", flush=True)
 
