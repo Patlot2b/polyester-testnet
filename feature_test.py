@@ -428,7 +428,7 @@ async def main():
         # standalone triggers on held ETH (sell side, far from market, then cancel)
         async def standalone_trigger(name, **kwargs):
             res = await client.triggers.create(
-                symbol=SYMBOL, side="sell", qty=format(qty, "f"),
+                symbol=SYMBOL, side="sell", qty=format(qty_for(notional * Decimal("0.9"), bid), "f"),
                 client_trigger_id=f"ftest-{name}-{uuid.uuid4().hex[:8]}", **kwargs)
             tid = getattr(res, "trigger_id", None) or getattr(getattr(res, "trigger", None), "trigger_id", None) \
                 or getattr(getattr(res, "trigger", None), "id", None)
@@ -470,7 +470,7 @@ async def main():
 
         async def oco():
             res = await client.triggers.create_oco(
-                symbol=SYMBOL, side="sell", qty=format(qty, "f"),
+                symbol=SYMBOL, side="sell", qty=format(qty_for(notional * Decimal("0.9"), bid), "f"),
                 take_profit={"trigger_price": format(px(ask * Decimal("1.20"), ROUND_CEILING), "f"),
                              "order_type": "market"},
                 stop_loss={"trigger_price": format(px(bid * Decimal("0.80")), "f"),
