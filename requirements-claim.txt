@@ -1,1 +1,1 @@
-polyester-sdk==0.35.0.dev20261207020049
+polyester-sdk==0.35.0
