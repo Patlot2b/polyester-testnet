@@ -152,7 +152,7 @@ async def main():
         await test("pnl_analytics", lambda: client.pnl.get(window="lifetime"), lambda r: brief(r, 220))
         await test("trading_statistics", lambda: client.pnl.get_trading_statistics(window="lifetime"),
                    lambda r: brief(r, 220))
-        await test("pnl_daily", lambda: client.pnl.list_daily(start=datetime.now(timezone.utc)-timedelta(days=7), end=datetime.now(timezone.utc), limit=5),
+        await test("pnl_daily", lambda: client.pnl.list_daily(start=datetime.now(timezone.utc).replace(hour=0,minute=0,second=0,microsecond=0)-timedelta(days=7), end=datetime.now(timezone.utc).replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(days=1), limit=5),
                    lambda r: f"days={count_of(r, 'days', 'items', 'entries')}")
         await test("balance_history", lambda: client.balances.get_balance_history(range="7d"),
                    lambda r: brief(r, 160))
@@ -303,8 +303,12 @@ async def main():
                 key=OrderId(res.order_id), symbol=SYMBOL, new_price=format(new_price, "f"),
                 request_id=f"ftest-mod-{uuid.uuid4().hex[:10]}")
             await asyncio.sleep(2)
-            cancel = await client.orders.cancel(key=OrderId(res.order_id), symbol=SYMBOL)
-            return f"order_id={res.order_id} price={far_price}->{new_price} modify={brief(mod, 100)} cancel={brief(cancel, 100)}"
+            final_id = getattr(mod, "final_order_id", "") or res.order_id
+            created_orders.append(final_id)
+            cancel = await client.orders.cancel(key=OrderId(final_id), symbol=SYMBOL)
+            return (f"order_id={res.order_id} price={far_price}->{new_price} "
+                    f"modify_action={getattr(mod, 'action_taken', '?')} final_order_id={final_id} "
+                    f"code={getattr(mod, 'code', '')} cancel={brief(cancel, 100)}")
         await test("limit_order_modify_cancel", limit_modify_cancel, lambda r: r)
 
         async def iceberg():
@@ -438,6 +442,17 @@ async def main():
                 cancel_detail = brief(cancel, 100)
             return f"trigger_id={tid} create={brief(res, 140)} cancel={cancel_detail}"
 
+        hold_before = avail(await balances_map(), "ETH")
+        async def hold_eth():
+            res = await client.orders.create(
+                symbol=SYMBOL, side="buy", order_type="market", tif="ioc",
+                max_quote_debit=format(notional, "f"), max_slippage_bps=200,
+                client_order_id=f"ftest-hold-{uuid.uuid4().hex[:10]}")
+            order = await wait_order(res.order_id)
+            return f"buy_order_id={res.order_id} status={order.status if order else '?'} filled={order.cum_qty.as_decimal() if order else '?'}"
+        await test("hold_eth_for_triggers", hold_eth, lambda r: r)
+        await asyncio.sleep(2)
+
         await test("trigger_take_profit",
                    lambda: standalone_trigger("tp", trigger_type="take_profit",
                                               trigger_price=format(px(ask * Decimal("1.20"), ROUND_CEILING), "f"),
@@ -469,6 +484,12 @@ async def main():
                 cancel_detail = brief(cancel, 120)
             return f"oco={brief(res, 180)} cancel_oco={cancel_detail}"
         await test("oco_create_cancel", oco, lambda r: r)
+
+        async def release_eth():
+            await asyncio.sleep(2)
+            delta = avail(await balances_map(), "ETH") - hold_before
+            return await sell_qty(delta, "sell_back_held")
+        await test("release_held_eth", release_eth, lambda r: r)
 
         async def twap():
             before = avail(await balances_map(), "ETH")
