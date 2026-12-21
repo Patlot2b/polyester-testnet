@@ -21,7 +21,7 @@ jobs:
           cache: pip
       - name: Install Polyester SDK
         run: pip install -r requirements.txt
-      - name: CHURN TRIAL 1h: buy 700 USDT HYPE + SOL then immediately sell filled qty, repeat every 15 seconds, no loss breaker (Mars approved) (Mars 2026-12-21), max 1000000 USDT volume per 24h
+      - name: "CHURN TRIAL 1h - buy 700 USDT HYPE + SOL, immediately sell filled qty, every 15 seconds, no loss breaker"
         env:
           POLYESTER_API_KEY_ID: ${{ secrets.POLYESTER_API_KEY_ID }}
           POLYESTER_API_PRIVATE_KEY: ${{ secrets.POLYESTER_API_PRIVATE_KEY }}
