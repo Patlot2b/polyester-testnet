@@ -152,7 +152,7 @@ async def main():
         await test("pnl_analytics", lambda: client.pnl.get(window="lifetime"), lambda r: brief(r, 220))
         await test("trading_statistics", lambda: client.pnl.get_trading_statistics(window="lifetime"),
                    lambda r: brief(r, 220))
-        await test("pnl_daily", lambda: client.pnl.list_daily(limit=5),
+        await test("pnl_daily", lambda: client.pnl.list_daily(start=datetime.now(timezone.utc)-timedelta(days=7), end=datetime.now(timezone.utc), limit=5),
                    lambda r: f"days={count_of(r, 'days', 'items', 'entries')}")
         await test("balance_history", lambda: client.balances.get_balance_history(range="7d"),
                    lambda r: brief(r, 160))
@@ -176,7 +176,7 @@ async def main():
                    lambda r: f"policies={count_of(r, 'policies', 'items')}")
         await test("policy_templates_api", lambda: client.policies.list_api_policies(),
                    lambda r: f"policies={count_of(r, 'policies', 'items')}")
-        await test("deposit_addresses_list", lambda: client.deposit.list_addresses(),
+        await test("deposit_addresses_list", lambda: client.deposit.list_addresses(chain_id=5),
                    lambda r: f"addresses={count_of(r, 'addresses', 'items')} (not printed)")
         await test("zipper_config", lambda: client.zipper.get_deposit_withdraw_config(),
                    lambda r: brief(r, 200))
@@ -196,6 +196,19 @@ async def main():
         trig0 = await client.triggers.list(limit=200)
         trig0_count = count_of(trig0, "triggers", "items")
         report("open_orders_triggers_start", "PASS", f"open_orders={open0_count} triggers={trig0_count}")
+
+        # pre-clean: sell tiny ETH leftover from a previous feature-test run
+        eth_now = avail(await balances_map(), "ETH")
+        if Decimal("0") < eth_now <= Decimal("0.02") and eth_now * bid >= min_notional:
+            async def preclean():
+                q = (eth_now / step).to_integral_value(rounding=ROUND_FLOOR) * step
+                res = await client.orders.create(
+                    symbol=SYMBOL, side="sell", order_type="market", tif="ioc",
+                    qty=format(q, "f"), max_slippage_bps=200,
+                    client_order_id=f"ftest-preclean-{uuid.uuid4().hex[:10]}")
+                return f"sold leftover ETH qty={q} order_id={res.order_id}"
+            await test("preclean_leftover_eth", preclean, lambda r: r)
+            await asyncio.sleep(3)
 
         # statement export create + cancel (reversible)
         async def statement_export():
@@ -256,6 +269,18 @@ async def main():
             created_orders.append(result.order_id)
             return f"order_id={result.order_id} {brief(result, 140)}"
 
+        async def sell_qty(q, label):
+            q = (q / step).to_integral_value(rounding=ROUND_FLOOR) * step
+            if q <= 0 or q * bid < min_notional:
+                return f"{label}: nothing sellable qty={q}"
+            res = await client.orders.create(
+                symbol=SYMBOL, side="sell", order_type="market", tif="ioc",
+                qty=format(q, "f"), max_slippage_bps=200,
+                client_order_id=f"ftest-sell-{uuid.uuid4().hex[:10]}")
+            order = await wait_order(res.order_id)
+            return (f"{label}: sell_order_id={res.order_id} qty={q} status={order.status if order else '?'} "
+                    f"filled={order.cum_qty.as_decimal() if order else '?'}")
+
         far_price = px(bid * Decimal("0.90"))
         await test("order_preview",
                    lambda: client.orders.preview(symbol=SYMBOL, side="buy", order_type="limit",
@@ -269,6 +294,10 @@ async def main():
                 qty=format(qty, "f"), price=format(far_price, "f"),
                 client_order_id=f"ftest-limit-{uuid.uuid4().hex[:10]}")
             created_orders.append(res.order_id)
+            await asyncio.sleep(2)
+            st = await client.orders.get(key=OrderId(res.order_id))
+            if st.order and st.order.status in ("filled", "canceled", "rejected", "expired"):
+                return f"order_id={res.order_id} ended_before_modify status={st.order.status} filled={st.order.cum_qty.as_decimal()}"
             new_price = px(bid * Decimal("0.91"))
             mod = await client.orders.modify(
                 key=OrderId(res.order_id), symbol=SYMBOL, new_price=format(new_price, "f"),
@@ -295,12 +324,15 @@ async def main():
             res = await client.orders.create(
                 symbol=SYMBOL, side="buy", order_type="limit", tif="gtc",
                 qty=format(qty, "f"), price=format(px(ask * Decimal("1.01"), ROUND_CEILING), "f"),
-                peg={"reference": "best_bid", "offset_increments": -50},
+                peg={"reference": "best_bid", "offset_increments": -500},
                 client_order_id=f"ftest-peg-{uuid.uuid4().hex[:10]}")
             created_orders.append(res.order_id)
             await asyncio.sleep(2)
             details = await client.orders.get(key=OrderId(res.order_id))
             status = details.order.status if details.order else "?"
+            if status == "filled":
+                sell = await sell_qty(details.order.cum_qty.as_decimal(), "sell_back_filled_peg")
+                return f"order_id={res.order_id} status=filled filled={details.order.cum_qty.as_decimal()} {sell}"
             cancel = await client.orders.cancel(key=OrderId(res.order_id), symbol=SYMBOL)
             return f"order_id={res.order_id} status_before_cancel={status} cancel={brief(cancel, 100)}"
         await test("pegged_limit_cancel", pegged, lambda r: r)
@@ -324,22 +356,10 @@ async def main():
             cancel_detail = "no_ids_returned"
             if ids:
                 cancel = await client.orders.batch_cancel(
-                    items=[{"key": OrderId(i), "symbol": SYMBOL} for i in ids])
+                    items=[{"key": OrderId(i)} for i in ids])
                 cancel_detail = brief(cancel, 140)
             return f"batch={brief(res, 180)} ids={ids} batch_cancel={cancel_detail}"
         await test("batch_create_cancel", batch_orders, lambda r: r)
-
-        async def sell_qty(q, label):
-            q = (q / step).to_integral_value(rounding=ROUND_FLOOR) * step
-            if q <= 0 or q * bid < min_notional:
-                return f"{label}: nothing sellable qty={q}"
-            res = await client.orders.create(
-                symbol=SYMBOL, side="sell", order_type="market", tif="ioc",
-                qty=format(q, "f"), max_slippage_bps=200,
-                client_order_id=f"ftest-sell-{uuid.uuid4().hex[:10]}")
-            order = await wait_order(res.order_id)
-            return (f"{label}: sell_order_id={res.order_id} qty={q} status={order.status if order else '?'} "
-                    f"filled={order.cum_qty.as_decimal() if order else '?'}")
 
         async def market_roundtrip():
             before = avail(await balances_map(), "ETH")
@@ -453,7 +473,7 @@ async def main():
         async def twap():
             before = avail(await balances_map(), "ETH")
             res = await client.triggers.create(
-                symbol=SYMBOL, side="buy", qty=format(qty, "f"), trigger_type="twap",
+                symbol=SYMBOL, side="buy", qty=format(qty_for(notional * 2, bid), "f"), trigger_type="twap",
                 order_type="market", twap_duration_ms=10000, twap_slice_interval_ms=2000,
                 client_trigger_id=f"ftest-twap-{uuid.uuid4().hex[:8]}")
             tid = getattr(res, "trigger_id", None) or getattr(getattr(res, "trigger", None), "trigger_id", None)
