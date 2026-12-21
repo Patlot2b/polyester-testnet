@@ -122,6 +122,22 @@ def cycle_action(usdt_available, has_sellable_position, threshold=USDT_LOW_SELL_
         return "sell"
     return "buy"
 TAKE_PROFIT_MULTIPLIER = Decimal(os.getenv("TAKE_PROFIT_MULTIPLIER", "1.02"))
+# Churn mode (Mars, 2026-12-21: "Buy sell buy sell"): alternate buy/sell
+# every cycle for volume, accepting spread/fee drag. Supersedes the
+# +2% TP / never-below-cost rule while enabled.
+CHURN_MODE = os.getenv("CHURN_MODE", "0") == "1"
+
+
+def decide_churn(has_sellable_position, position_value, budget):
+    """Churn: sell the position next cycle, otherwise buy.
+
+    A position worth at least half a buy budget is sold in full;
+    dust below that (or nothing held) buys again, so the pair
+    alternates buy -> sell -> buy every interval.
+    """
+    if has_sellable_position and position_value is not None and position_value >= budget / 2:
+        return "churn_sell"
+    return "buy"
 # In-memory cost basis per symbol: total USDT spent and base qty held
 # from filled buys this run (seeded at startup value for old holdings).
 _cost_usdt = {}
@@ -372,12 +388,15 @@ async def run_symbol(client, symbol, pair, config_assets, stop_at, usdt_asset_id
                 print(f"POSITION_CHECK_FAILED {symbol}: {type(exc).__name__}: {exc}", flush=True)
             sellable = True
             cost_now = _cost_usdt.get(symbol)
-            if should_sell_for_usdt(usdt_available) or (position_value and cost_now and position_value >= cost_now * TAKE_PROFIT_MULTIPLIER):
+            if CHURN_MODE or should_sell_for_usdt(usdt_available) or (position_value and cost_now and position_value >= cost_now * TAKE_PROFIT_MULTIPLIER):
                 sellable = await has_sellable_position(client, symbol, pair, asset_id)
             budget = PAIR_BUDGETS.get(symbol, QUOTE_PER_TRADE)
-            action = decide_action(usdt_available, sellable, position_value, cost_now, budget)
-            if action in ("tp_sell", "recycle_sell"):
-                print(f"{action.upper()} {symbol} value_usdt={position_value} cost_usdt={cost_now} usdt_available={usdt_available}; selling (never below cost)", flush=True)
+            if CHURN_MODE:
+                action = decide_churn(sellable, position_value, budget)
+            else:
+                action = decide_action(usdt_available, sellable, position_value, cost_now, budget)
+            if action in ("tp_sell", "recycle_sell", "churn_sell"):
+                print(f"{action.upper()} {symbol} value_usdt={position_value} cost_usdt={cost_now} usdt_available={usdt_available}; selling{' (churn, regardless of price)' if action == 'churn_sell' else ' (never below cost)'}", flush=True)
                 try:
                     sold = await sell_all(client, symbol, pair, asset_id)
                     record_sell_cost(symbol, sold or Decimal("0"))
@@ -403,7 +422,7 @@ async def run_symbol(client, symbol, pair, config_assets, stop_at, usdt_asset_id
                 if is_active:
                     seed_cost(symbol, available, value)
                     cost = _cost_usdt.get(symbol)
-                    if cost and value >= cost * TAKE_PROFIT_MULTIPLIER and await has_sellable_position(client, symbol, pair, asset_id):
+                    if not CHURN_MODE and cost and value >= cost * TAKE_PROFIT_MULTIPLIER and await has_sellable_position(client, symbol, pair, asset_id):
                         print(f"TP_SELL {symbol} value_usdt={value:.2f} cost_usdt={cost:.2f} gain_pct={(value/cost-1)*100:.2f}; selling at +2% target", flush=True)
                         sold = await sell_all(client, symbol, pair, asset_id)
                         record_sell_cost(symbol, sold or Decimal("0"))
@@ -439,7 +458,7 @@ async def main():
         usdt_asset_id = int(usdt_meta["ledgerId"]) if usdt_meta else None
         if usdt_asset_id is None:
             print("USDT_ASSET_NOT_FOUND: USDT-low sell backup disabled", flush=True)
-        print(f"BOT_START pool={','.join(SYMBOLS)} active_symbols={','.join(active_symbols())} buy_interval_seconds={BUY_INTERVAL_SECONDS} min_buy_usdt={MIN_BUY_USDT} cycle_total_usdt={sum(PAIR_BUDGETS[s] for s in active_symbols())} sell_rule=tp_plus2pct_never_below_cost usdt_low_sell_threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT} run_window_seconds={RUN_WINDOW_SECONDS}", flush=True)
+        print(f"BOT_START pool={','.join(SYMBOLS)} active_symbols={','.join(active_symbols())} buy_interval_seconds={BUY_INTERVAL_SECONDS} min_buy_usdt={MIN_BUY_USDT} cycle_total_usdt={sum(PAIR_BUDGETS[s] for s in active_symbols())} sell_rule={"churn_buy_sell" if CHURN_MODE else "tp_plus2pct_never_below_cost"} usdt_low_sell_threshold_usdt={USDT_LOW_SELL_THRESHOLD_USDT} run_window_seconds={RUN_WINDOW_SECONDS}", flush=True)
         await asyncio.gather(*(run_symbol(client, symbol, pairs.get(symbol), assets, stop_at, usdt_asset_id) for symbol in SYMBOLS))
         print("RUN_WINDOW_FINISHED", flush=True)
 
