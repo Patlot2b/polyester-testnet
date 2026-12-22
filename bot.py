@@ -46,7 +46,7 @@ def active_group_index(today=None):
 def active_symbols(today=None):
     # Old mode restored (Mars, 2026-12-21): HYPE + BONK + SOL.
     # Other pairs stay monitor-only.
-    return ["HYPE-USDT", "BONK-USDT", "SOL-USDT"]
+    return ["HYPE-USDT", "SOL-USDT"]
 
 
 MIN_BUY_USDT = Decimal("30")
