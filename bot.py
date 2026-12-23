@@ -46,7 +46,7 @@ def active_group_index(today=None):
 def active_symbols(today=None):
     # Old mode restored (Mars, 2026-12-21): HYPE + BONK + SOL.
     # Other pairs stay monitor-only.
-    return ["HYPE-USDT", "BONK-USDT", "SOL-USDT"]
+    return ["HYPE-USDT", "SOL-USDT"]
 
 
 MIN_BUY_USDT = Decimal("30")
@@ -126,6 +126,7 @@ TAKE_PROFIT_MULTIPLIER = Decimal(os.getenv("TAKE_PROFIT_MULTIPLIER", "1.02"))
 # every cycle for volume, accepting spread/fee drag. Supersedes the
 # +2% TP / never-below-cost rule while enabled.
 CHURN_MODE = os.getenv("CHURN_MODE", "0") == "1"
+CHURN_PARALLEL = os.getenv("CHURN_PARALLEL", "0") == "1"
 
 
 def decide_churn(has_sellable_position, position_value, budget):
@@ -349,6 +350,12 @@ async def churn_cycle(client, symbol, pair, usdt_asset_id=None):
     natural stops only: 1h window ends or USDT runs too low.
     """
     global _churn_pnl_usdt, _churn_cycles, _churn_lock
+    if CHURN_PARALLEL:
+        # Mars 2026-12-23: parallel pairs for fast volume (500k in ~6 min).
+        # Each pair task is sequential within itself; budget check may race
+        # across pairs, churn_budget scales down gracefully on low USDT.
+        await _churn_cycle_locked(client, symbol, pair, usdt_asset_id)
+        return
     if _churn_lock is None:
         _churn_lock = asyncio.Lock()
     async with _churn_lock:
