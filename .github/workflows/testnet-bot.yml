@@ -21,28 +21,27 @@ jobs:
           cache: pip
       - name: Install Polyester SDK
         run: pip install -r requirements.txt
-      - name: "CHURN FAST 500k - HYPE+SOL 1600/pair parallel, interval 1s, cap 510k (Mars)"
+      - name: "Trade HYPE + BONK + SOL 150 USDT each, 3m interval, +2% TP never below cost"
         env:
           POLYESTER_API_KEY_ID: ${{ secrets.POLYESTER_API_KEY_ID }}
           POLYESTER_API_PRIVATE_KEY: ${{ secrets.POLYESTER_API_PRIVATE_KEY }}
           POLYESTER_SUBACCOUNT_ID: ${{ secrets.POLYESTER_SUBACCOUNT_ID }}
           ROTATION_QUOTE_PER_TRADE: "30"
-          MAX_DAILY_VOLUME_USDT: "510000"
-          RUN_VOLUME_CAP_USDT: "510000"
+          MAX_DAILY_VOLUME_USDT: "1000000"
+          RUN_VOLUME_CAP_USDT: "1000000"
           BTC_QUOTE_PER_TRADE: "500"
           XRP_QUOTE_PER_TRADE: "500"
           BCH_QUOTE_PER_TRADE: "500"
-          SOL_QUOTE_PER_TRADE: "1600"
-          HYPE_QUOTE_PER_TRADE: "1600"
+          SOL_QUOTE_PER_TRADE: "150"
+          HYPE_QUOTE_PER_TRADE: "150"
           BONK_QUOTE_PER_TRADE: "150"
           BNB_QUOTE_PER_TRADE: "50"
           ETH_QUOTE_PER_TRADE: "100"
-          BUY_INTERVAL_SECONDS: "1"
-          USDT_LOW_SELL_THRESHOLD_USDT: "3200"
-          CHURN_MODE: "1"
-          CHURN_PARALLEL: "1"
-          MONITOR_INTERVAL_SECONDS: "5"
-          RUN_WINDOW_SECONDS: "900"
+          BUY_INTERVAL_SECONDS: "180"
+          USDT_LOW_SELL_THRESHOLD_USDT: "450"
+          CHURN_MODE: "0"
+          MONITOR_INTERVAL_SECONDS: "30"
+          RUN_WINDOW_SECONDS: "19800"
           MAX_SPREAD_BPS: "100"
           MAX_SLIPPAGE_BPS: "100"
         run: python bot.py

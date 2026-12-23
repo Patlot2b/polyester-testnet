@@ -46,7 +46,7 @@ def active_group_index(today=None):
 def active_symbols(today=None):
     # Old mode restored (Mars, 2026-12-21): HYPE + BONK + SOL.
     # Other pairs stay monitor-only.
-    return ["HYPE-USDT", "SOL-USDT"]
+    return ["HYPE-USDT", "BONK-USDT", "SOL-USDT"]
 
 
 MIN_BUY_USDT = Decimal("30")
@@ -320,11 +320,23 @@ async def sell_exact_qty(client, symbol, pair, qty):
     if spread > MAX_SPREAD_BPS:
         print(f"CHURN_SELL_SKIP {symbol}: spread_bps={spread:.2f}", flush=True)
         return Decimal("0"), Decimal("0")
-    result = await client.orders.create(
-        symbol=symbol, side="sell", order_type="market", tif="ioc",
-        qty=format(tradable, "f"), max_slippage_bps=MAX_SLIPPAGE_BPS,
-        client_order_id=f"churnsell-{symbol.lower()}-{uuid.uuid4().hex[:12]}",
-    )
+    result = None
+    for attempt in range(1, 7):
+        try:
+            result = await client.orders.create(
+                symbol=symbol, side="sell", order_type="market", tif="ioc",
+                qty=format(tradable, "f"), max_slippage_bps=MAX_SLIPPAGE_BPS,
+                client_order_id=f"churnsell-{symbol.lower()}-{uuid.uuid4().hex[:12]}",
+            )
+            break
+        except Exception as exc:
+            # Parallel churn 2026-12-23: sell right after buy can hit
+            # "Insufficient funds" while the fill settles; retry instead of
+            # stranding the position and locking the capital.
+            if "insufficient" not in str(exc).lower() or attempt == 6:
+                raise
+            print(f"CHURN_SELL_RETRY {symbol} attempt={attempt}: {exc}", flush=True)
+            await asyncio.sleep(2)
     print(f"CHURN_SELL_ACCEPTED {symbol} order_id={result.order_id} qty={tradable} bid={bid}", flush=True)
     for _ in range(30):
         details = await retry_read(f"churn sell status {symbol}", lambda: client.orders.get(key=OrderId(result.order_id)), attempts=2)
